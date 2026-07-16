@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Longivity Lab</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="bgA" class="bg-layer"></div>
+<div id="bgB" class="bg-layer"></div>
+<div class="bg-scrim"></div>
+
+<div id="topbar" class="topbar hidden">
+  <div class="topbar-row">
+    <div class="topbar-left">
+      <div class="topbar-brand">Longivity Lab</div>
+      <div id="topbarRoles" class="topbar-roles"></div>
+    </div>
+    <div class="topbar-progress">
+      <div id="progressDots" class="progress-dots"></div>
+    </div>
+    <div class="topbar-timer">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span id="timerText">00:00</span>
+    </div>
+  </div>
+  <div id="topbarTitlebar" class="topbar-titlebar hidden"></div>
+</div>
+
+<main id="app"></main>
+
+<div id="ecgTransition" class="ecg-transition">
+  <img src="assets/ECG transition.gif" alt="">
+</div>
+
+<div id="avatarWidget" class="avatar-widget hidden">
+  <div id="avatarBubble" class="avatar-bubble hidden">
+    <div class="avatar-bubble-title">Health Byte</div>
+    <div id="avatarFact" class="avatar-bubble-text"></div>
+    <div class="avatar-bubble-arrow"></div>
+  </div>
+  <button id="avatarBtn" class="avatar-btn" aria-label="Health tip">
+    <img src="assets/Home avatar.png" alt="Coach">
+  </button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
