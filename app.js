@@ -56,6 +56,23 @@ function freshState(){
     timerStart: null,
     players: ['','',''],
     roles: { muscle:'', bone:'', heart:'' },
+    plateScan: { phase:'arrival', idx:0, selections:[], submitted:false, done:[], animate:null, selNutrient:null },
+    macroMicro: { step:1, placed:{}, sel:null, hint:false, interpret:null, interpretDone:false, claim:0, claimAns:[null,null,null] },
+    compare: { phase:'guess', guess:null, flipped:false, counted:false },
+    bodyReceive: { selected:null, explored:[] },
+    energy: { phase:'explore', factors:[], part1:null,
+      profile:{ ...ENERGY_DEFAULT_PROFILE }, baseline:null, comparisonDone:false },
+    freePlate: { items:[...FREE_PLATE_START], prev:null, msg:'' },
+    decision: {
+      idx:0, phase:'edit', changes:0, attempts:0, hintShown:false, feedback:null,
+      done:[false, false, false], reflection:[null, null, null], completed:false, started:false,
+      startItems:[...DECISION_CHALLENGES[0].startPlate],
+      builder:{ items:[...DECISION_CHALLENGES[0].startPlate], prev:null, msg:'' },
+      finalPlate:null,
+    },
+    finalPlate: null,
+    reflect: { step:'q1', q1:null, q1Correct:false, q2:null, q2Correct:false, completed:false },
+    bigPicture: { stage:1, finished:false },
     guess: { index:0, value:250, phase:'guessing', log:[], totalError:0 },
     report: { openCategory:null, viewed:{muscle:false,bone:false,heart:false}, activeFinding:{muscle:null,bone:null,heart:null} },
     study: { expanded:{muscle:false,bone:false,heart:false}, viewed:{muscle:false,bone:false,heart:false}, picked:{muscle:null,bone:null,heart:null} },
@@ -72,7 +89,11 @@ function freshState(){
 }
 
 /* ---------------- background layer crossfade ---------------- */
-const BG_MAP = {0:'gym', 1:'home', 2:'home', 3:'healthy', 4:'healthy', 5:'home', 6:'home', 7:'healthy', 8:'healthy', 9:'home', 10:'home', 11:'healthy'};
+const BG_MAP = {0:'gym', 1:'home', 2:'home', 3:'healthy', 4:'healthy', 5:'home', 6:'home', 7:'healthy', 8:'healthy', 9:'home', 10:'home', 11:'healthy', 12:'home', 13:'home', 14:'home', 15:'healthy', 16:'home', 17:'home', 18:'home', 19:'healthy', 20:'healthy'};
+/* Ordered learning flow (title screen 0 excluded). Screen indices are dispatch slots, not flow order.
+   Legacy parent/role/strategy screens (6,7,8,9,10) and the old temp completion (11) are out of the
+   active flow. The mission ends at The Bigger Health Picture (20). */
+const FLOW = [12, 13, 2, 14, 15, 17, 18, 16, 19, 20];
 const BG_FILES = { gym:'assets/gym theme.png', healthy:'assets/Healthy theme.png', home:'assets/home background.png' };
 let currentBgLayer = 'A';
 let currentBgKey = null;
@@ -91,8 +112,17 @@ function updateBackground(){
 /* ---------------- header (step + title) ---------------- */
 function getScreenHeader(){
   switch(state.screen){
+    case 12: return { label:'Plate Power Scan', title:'Plate Power Scan' };
+    case 13: return { label:'Beyond Macro vs Micro', title:'Beyond Macro vs Micro' };
+    case 2:  return { label:'Guess the Calorie', title:'Guess the Calorie' };
+    case 14: return { label:'Same Calories?', title:'Same Calories, Different Nutrition' };
+    case 15: return { label:'What the Body Receives', title:'What Does the Body Receive?' };
+    case 16: return { label:'Energy Needs Explorer', title:'Energy Needs Explorer' };
+    case 17: return { label:'Create My Plate', title:'Create My Plate' };
+    case 18: return { label:'Decision Challenge', title:'Plate Decision Challenge' };
+    case 19: return { label:'Reflection', title:state.reflect.completed ? 'Mission Complete' : 'What Did You Discover?' };
+    case 20: return { label:'The Bigger Picture', title:'The Bigger Health Picture' };
     case 1:  return { step:'Step 1',  label:'Introduction',             title:'Assemble Your Team' };
-    case 2:  return { step:'Step 2',  label:'Calorie Guess Challenge',  title:'How Good Is Your Gut Instinct?' };
     case 3:  return { step:'Step 3',  label:'The Mission',              title:'Choose Your Roles' };
     case 4:  return state.report.openCategory
       ? { step:'Step 4', label:'The Report', title:`${REPORT[state.report.openCategory].label} Findings` }
@@ -115,26 +145,23 @@ function updateTopbar(){
   const bar = document.getElementById('topbar');
   if(state.screen === 0){ bar.classList.add('hidden'); return; }
   bar.classList.remove('hidden');
-  const rolesEl = document.getElementById('topbarRoles');
-  rolesEl.innerHTML = ['muscle','bone','heart'].map(k => {
-    const name = state.roles[k] ? escapeHtml(state.roles[k]) : '—';
-    return `<div class="role-chip"><span class="role-icon">${ICONS[k]}</span><span class="role-text">${REPORT[k].role} <b>${name}</b></span></div>`;
-  }).join('');
   const dotsEl = document.getElementById('progressDots');
+  const pos = FLOW.indexOf(state.screen);
   let dots = '';
-  for(let i = 1; i <= 10; i++){
+  FLOW.forEach((sc, i) => {
     let cls = 'dot';
-    if(state.screen > i || state.screen === 11) cls += ' done';
-    else if(state.screen === i) cls += ' active';
+    if(pos > i) cls += ' done';
+    else if(pos === i) cls += ' active';
     dots += `<div class="${cls}"></div>`;
-  }
+  });
   dotsEl.innerHTML = dots;
   document.getElementById('timerText').textContent = fmtTime(getElapsed());
   const h = getScreenHeader();
   const titleEl = document.getElementById('topbarTitlebar');
   if(h){
     titleEl.classList.remove('hidden');
-    titleEl.innerHTML = `<span class="topbar-step">${h.step} · ${h.label}</span><h1 class="topbar-h1">${h.title}</h1>`;
+    const stepTxt = pos >= 0 ? `Step ${pos+1}` : (h.step || '');
+    titleEl.innerHTML = `<span class="topbar-step">${stepTxt} · ${h.label}</span><h1 class="topbar-h1">${h.title}</h1>`;
   } else {
     titleEl.classList.add('hidden');
   }
@@ -204,8 +231,14 @@ function foodChipHtml(f){
 }
 
 /* ---------------- navigation & render dispatch ---------------- */
-const SCREEN_RENDERERS = [screen0, screen1, screen2, screen3, screen4, screen5, screen6, screen7, screen8, screen9, screen10, screen11];
-const SCREEN_WIRERS = { 1:wireScreen1, 2:wireScreen2, 4:wireScreen4, 6:wireScreen6, 7:wireScreen7, 8:wireScreen8, 9:wireScreen9 };
+/* Dispatch table is index-addressed (SCREEN_RENDERERS[state.screen]), so slots keep their positions.
+   Slots 1,3,4,5,6,7,8,9,10 are INACTIVE legacy screens (Assemble Team, Roles, Report, Study,
+   Capture Parent's Real Life, Pick Your Strategy, Activity Plan, Dashboard, Conversation). They are
+   NOT in FLOW and unreachable by any Next/Back/restart path. They are kept only as reference and as
+   reusable source for the future standalone "A Day on the Plate" activity (scenario + plate scoring
+   in screen6/screen7) — do not render or route to them. */
+const SCREEN_RENDERERS = [screen0, screen1, screen2, screen3, screen4, screen5, screen6, screen7, screen8, screen9, screen10, screen11, screen12, screen13, screen14, screen15, screen16, screen17, screen18, screen19, screen20];
+const SCREEN_WIRERS = { 1:wireScreen1, 2:wireScreen2, 4:wireScreen4, 6:wireScreen6, 7:wireScreen7, 8:wireScreen8, 9:wireScreen9, 12:wireScreen12, 14:wireScreen14, 17:wireBuilder, 18:wireBuilder };
 
 function goTo(n){
   const prevKey = BG_MAP[state.screen];
@@ -236,6 +269,7 @@ function playSectionTransition(n){
   }, 550);
 }
 function render(){
+  document.body.classList.toggle('is-title', state.screen === 0);
   updateBackground();
   updateTopbar();
   updateAvatarVisibility();
@@ -257,13 +291,13 @@ document.addEventListener('DOMContentLoaded', () => {
 function screen0(){
   return `
   <div class="title-screen">
-    <div class="title-badge">3-Player Mission · Grade 8</div>
-    <h1 class="title-main">Longivity <span>Lab</span></h1>
-    <p class="title-sub">A 3-player mission to help someone you love live longer &amp; stronger.</p>
+    <div class="title-badge">Grade 8 · Nutrition Mission</div>
+    <h1 class="title-main">Create My <span>Plate</span></h1>
+    <p class="title-sub">Explore how the food on a plate becomes energy and nutrition for your body.</p>
     <button class="btn btn-lg" onclick="startGame()">${ICONS.play} Start</button>
   </div>`;
 }
-function startGame(){ startTimer(); goTo(1); }
+function startGame(){ startTimer(); goTo(12); }
 
 /* ============================================================
    SCREEN 1 — Introduction & invitation
@@ -300,35 +334,41 @@ function wireScreen1(){
 /* ============================================================
    SCREEN 2 — Calorie Guess Challenge (Appendix A1)
    ============================================================ */
+function guessHeaderHtml(food, idx){
+  return `
+    <div class="food-card">
+      <div class="food-emoji-badge">${food.img ? `<img src="${food.img}" alt="${escapeHtml(food.name)}">` : ICONS.leaf}</div>
+      <div>
+        <div class="food-name">${food.name}</div>
+        <div class="food-portion">${food.portion}</div>
+      </div>
+      <div class="food-counter">Food<b>${idx+1}/10</b></div>
+    </div>`;
+}
 function screen2(){
   const g = state.guess;
   const food = GUESS_FOODS[g.index];
-  const turnName = playerLabel(g.index % 3);
+  const revealed = g.phase === 'revealed';
   return `
   <div>
-    <div class="center-col">
-      <div class="guess-turn-chip"><span class="dot"></span>${escapeHtml(turnName)}'s turn to guess</div>
-    </div>
-    <div class="card" style="max-width:640px;margin:0 auto;">
-      <div class="food-card">
-        <div class="food-emoji-badge">${food.img ? `<img src="${food.img}" alt="${escapeHtml(food.name)}">` : ICONS.leaf}</div>
-        <div>
-          <div class="food-name">${food.name}</div>
-          <div class="food-portion">${food.portion}</div>
-        </div>
-        <div class="food-counter">Food<b>${g.index+1}/10</b></div>
+    <div class="guess-flip ${revealed ? 'is-flipped' : ''}" id="guessFlip">
+      <div class="guess-flip-inner">
+        <section class="guess-face guess-front card" id="guessFront" aria-label="Calorie guess" ${revealed ? 'aria-hidden="true"' : ''}>
+          ${guessHeaderHtml(food, g.index)}
+          <div class="slider-wrap">
+            <div class="slider-readout"><span class="big-num" id="guessBigNum">${g.value}</span><span class="unit">kcal</span></div>
+            <input type="range" class="guess-slider" id="guessSlider" min="0" max="900" step="5" value="${g.value}" ${revealed ? 'disabled' : ''}>
+          </div>
+          <div class="center-col"><button class="btn" id="lockBtn" onclick="lockGuess()" ${revealed ? 'disabled' : ''}>Lock guess</button></div>
+        </section>
+        <section class="guess-face guess-back card" id="guessBack" aria-label="Calorie result" ${revealed ? '' : 'aria-hidden="true"'}>
+          ${revealed ? guessHeaderHtml(food, g.index) + renderGuessReveal(food, g.log[g.log.length-1]) : ''}
+        </section>
       </div>
-      ${g.phase === 'guessing' ? `
-        <div class="slider-wrap">
-          <div class="slider-readout"><span class="big-num" id="guessBigNum">${g.value}</span><span class="unit">kcal</span></div>
-          <input type="range" class="guess-slider" id="guessSlider" min="0" max="900" step="5" value="${g.value}">
-        </div>
-        <div class="center-col"><button class="btn" onclick="lockGuess()">Lock guess</button></div>
-      ` : renderGuessReveal(food, g.log[g.log.length-1])}
     </div>
     <div class="running-total">Running total error: ${state.guess.totalError} kcal</div>
     <div class="btn-block-nav" style="max-width:640px;margin:18px auto 0;">
-      <button class="btn btn-secondary" onclick="goTo(1)">← Back</button>
+      <button class="btn btn-secondary" onclick="goTo(13)">← Back</button>
       <div></div>
     </div>
   </div>`;
@@ -361,18 +401,36 @@ function wireScreen2(){
 }
 function lockGuess(){
   const g = state.guess;
+  if(g.phase !== 'guessing') return;            // prevent duplicate submissions
   const food = GUESS_FOODS[g.index];
   const error = Math.abs(g.value - food.kcal);
   g.log.push({ foodId:food.id, guess:g.value, actual:food.kcal, error });
   g.totalError += error;
   g.phase = 'revealed';
-  render();
+  // Flip the same card in place — populate the back face, then rotate. No re-render, no scroll.
+  const flip = document.getElementById('guessFlip');
+  const front = document.getElementById('guessFront');
+  const back = document.getElementById('guessBack');
+  if(!flip || !back){ render(); return; }
+  const lockBtn = document.getElementById('lockBtn');
+  const slider = document.getElementById('guessSlider');
+  if(lockBtn) lockBtn.disabled = true;
+  if(slider) slider.disabled = true;
+  back.innerHTML = guessHeaderHtml(food, g.index) + renderGuessReveal(food, g.log[g.log.length-1]);
+  back.setAttribute('aria-hidden', 'false');
+  if(front) front.setAttribute('aria-hidden', 'true');
+  flip.classList.add('is-flipped');
+  const nextBtn = back.querySelector('.btn');
+  if(nextBtn){
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(() => nextBtn.focus(), reduce ? 0 : 340);
+  }
 }
 function nextGuessFood(){
   const g = state.guess;
   if(g.index >= GUESS_FOODS.length - 1){
     finalizeEyeScore();
-    goTo(3);
+    goTo(14);
     return;
   }
   g.index++;
@@ -457,7 +515,7 @@ function screen4(){
       }).join('')}
     </div>
     <div class="btn-block-nav">
-      <button class="btn btn-secondary" onclick="goTo(3)">← Back</button>
+      <button class="btn btn-secondary" onclick="goTo(14)">← Back</button>
       <button class="btn btn-lg" ${allViewed ? '' : 'disabled'} onclick="goTo(5)">Continue →</button>
     </div>
   </div>`;
@@ -584,7 +642,7 @@ function screen6(){
       ${step === 'a' ? renderIntakeMetrics() : step === 'b' ? renderIntakeActivity() : renderIntakePlate()}
     </div>
     <div class="btn-block-nav">
-      <button class="btn btn-secondary" onclick="${step === 'a' ? 'goTo(5)' : 'prevIntakeStep()'}">← Back</button>
+      <button class="btn btn-secondary" onclick="${step === 'a' ? 'goTo(15)' : 'prevIntakeStep()'}">← Back</button>
       ${step !== 'c'
         ? `<button class="btn" onclick="nextIntakeStep()">Next →</button>`
         : `<button class="btn btn-lg" id="analyseBtn" ${canAnalyse() ? '' : 'disabled'} onclick="goTo(7)">Analyse →</button>`}
@@ -1154,7 +1212,7 @@ function screen11(){
       <textarea rows="2" placeholder="Type here…"></textarea>
     </div>
     <div class="btn-row" style="justify-content:center;margin-top:10px;">
-      <button class="btn btn-secondary" onclick="goTo(10)">← Back</button>
+      <button class="btn btn-secondary" onclick="goTo(16)">← Back</button>
       <button class="btn btn-secondary" onclick="window.print()">Print</button>
       <button class="btn btn-lg" onclick="playAgain()">Play again</button>
     </div>
@@ -1164,4 +1222,1508 @@ function playAgain(){
   stopTimer();
   state = freshState();
   render();
+}
+
+/* ============================================================
+   SCREEN 12 — The Plate Challenge (decode the whole plate)
+   ============================================================ */
+function plateFoodBadge(f, sm){
+  const inner = f.img ? `<img src="${f.img}" alt="">` : (ICONS[f.icon] || ICONS.leaf);
+  return `<span class="pc-food-badge ${sm ? 'sm' : ''}">${inner}</span>`;
+}
+/* ---- plate geometry helpers — all overlays read the shared plateSectors config ---- */
+function ppsPolar(angleDeg, r){
+  const a = angleDeg * Math.PI / 180;
+  return [PLATE_GEO.cx + r * Math.sin(a), PLATE_GEO.cy - r * Math.cos(a)];
+}
+function ppsSector(id){ return plateSectors[id]; }
+
+/* meter value = how many decoded foods contribute to a function */
+function ppsMeterVal(key, done){
+  return PLATE_SCAN_FOODS.filter(f => done.includes(f.id) && f.functions.includes(key)).length;
+}
+function ppsMeterTotal(key){
+  return PLATE_SCAN_FOODS.filter(f => f.functions.includes(key)).length;
+}
+
+function ppsCurrentFood(st){ return PLATE_SCAN_FOODS[st.idx]; }
+function ppsOptionsFor(f){
+  const base = ['energy', 'build', 'protect'];
+  return f.functions.includes('digest') ? [...base, 'digest'] : base;
+}
+
+/* ---- invisible centroid anchors (particle origins), placed at each section centroid ---- */
+function ppsAnchors(){
+  return PLATE_SCAN_FOODS.map(f => {
+    const s = ppsSector(f.id);
+    return `<span class="pps-anchor" id="ppsAnchor-${f.id}" style="left:${s.labelX}%;top:${s.labelY}%;"></span>`;
+  }).join('');
+}
+
+/* ---- the plate + aligned overlays. One wrapper, one coordinate system (0..100 viewBox).
+   The photo and the food-aligned geometry share `.pps-plate-core` so they scale/rotate
+   together; the scanner ring/grid sit in a sibling overlay centred on the same point. ---- */
+function ppsPlate(st){
+  const cur = ppsCurrentFood(st);
+  const scanning = st.phase === 'scan' || st.phase === 'reveal';
+  const spread = st.phase === 'overlap' || st.phase === 'nutrient';
+  const g = PLATE_GEO;
+
+  // dim every section except the active one (uses the real measured wedge, not a pie slice)
+  const scrims = scanning
+    ? PLATE_SCAN_FOODS.map(f => {
+        const active = f.id === cur.id;
+        return `<path class="pps-scrim ${active ? 'active' : ''}" d="${ppsSector(f.id).clipPath}"/>`;
+      }).join('')
+    : '';
+
+  // active section highlight ("beam"): bright animated outline tracing the real boundary
+  const highlight = scanning
+    ? `<path class="pps-highlight" d="${ppsSector(cur.id).clipPath}"/>` : '';
+
+  // completed sections: thin outline + subtle glow + monochrome check at the true centroid
+  const marks = st.done.map(id => {
+    const s = ppsSector(id);
+    const isActive = scanning && id === cur.id;
+    return `
+      <path class="pps-done-outline ${isActive ? 'muted' : ''}" d="${s.clipPath}"/>
+      <g class="pps-check ${isActive ? 'muted' : ''}" transform="translate(${s.labelX} ${s.labelY})">
+        <circle r="5.2"/>
+        <path class="pps-check-tick" d="M -2.4 0.2 L -0.7 2 L 2.6 -1.8"/>
+      </g>`;
+  }).join('');
+
+  // overlap: thin lines from each section centroid to its function badge on the ring
+  let connections = '';
+  if(spread){
+    connections = PLATE_SCAN_FOODS.map(f => {
+      const s = ppsSector(f.id);
+      return f.functions.map(fn => {
+        const [tx, ty] = ppsPolar(ppsFnAngle(fn), 55);
+        return `<line class="pps-link ${fn}" x1="${s.labelX}" y1="${s.labelY}" x2="${tx.toFixed(2)}" y2="${ty.toFixed(2)}"/>`;
+      }).join('');
+    }).join('');
+  }
+  const fnBadges = spread ? ppsFnBadges() : '';
+
+  const nameLabel = scanning
+    ? `<div class="pps-foodname" aria-live="polite">${cur.name}</div>` : '';
+
+  return `
+  <div class="pps-plate-wrap ${st.phase}" data-phase="${st.phase}">
+    <div class="pps-plate-core">
+      <img class="pps-plate-img" src="assets/Plate.png" alt="A balanced meal: roti, dal, paneer, vegetables and curd">
+      <svg class="pps-geo" viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+        ${scrims}
+        ${highlight}
+        ${connections}
+        ${marks}
+        ${fnBadges}
+        ${st.phase === 'nutrient' ? `<g class="pps-molecule" transform="translate(${g.cx} ${g.cy})">${ppsMoleculeSvg()}</g>` : ''}
+      </svg>
+    </div>
+    <svg class="pps-overlay" viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <g class="pps-grid">
+        <circle cx="${g.cx}" cy="${g.cy}" r="${g.rFood}" class="pps-grid-ring"/>
+        <circle cx="${g.cx}" cy="${g.cy}" r="27" class="pps-grid-ring"/>
+      </g>
+      <g class="pps-ring"><circle cx="${g.cx}" cy="${g.cy}" r="${g.ringR}"/></g>
+    </svg>
+    ${ppsAnchors()}
+    <div class="pps-fx" id="ppsFx"></div>
+    ${nameLabel}
+  </div>`;
+}
+
+/* function badge ring positions for the overlap reveal (angles clockwise from top) */
+function ppsFnAngle(fn){ return { energy:335, build:55, protect:250, digest:160 }[fn]; }
+function ppsFnBadges(){
+  return Object.keys(PLATE_SCAN_FUNCTIONS).map(fn => {
+    const [x, y] = ppsPolar(ppsFnAngle(fn), 55);
+    return `<foreignObject x="${(x - 9).toFixed(2)}" y="${(y - 4.5).toFixed(2)}" width="18" height="9" class="pps-fnbadge-fo">
+      <div xmlns="http://www.w3.org/1999/xhtml" class="pps-fnbadge ${fn}">${lucide(PLATE_SCAN_FUNCTIONS[fn].icon)}</div>
+    </foreignObject>`;
+  }).join('');
+}
+function ppsMoleculeSvg(){
+  return `<circle class="pps-mol-node" cx="0" cy="-9" r="3"/><circle class="pps-mol-node" cx="8" cy="4" r="3"/>
+    <circle class="pps-mol-node" cx="-8" cy="4" r="3"/><circle class="pps-mol-core" cx="0" cy="0" r="3.6"/>
+    <line class="pps-mol-bond" x1="0" y1="0" x2="0" y2="-9"/><line class="pps-mol-bond" x1="0" y1="0" x2="8" y2="4"/>
+    <line class="pps-mol-bond" x1="0" y1="0" x2="-8" y2="4"/>`;
+}
+
+/* ---- side-panel meters (the persistent "nutrient panel") ---- */
+function ppsMeters(st){
+  const cur = ppsCurrentFood(st);
+  const showDigest = st.done.includes('curd') || (st.phase === 'scan' && cur.id === 'curd')
+    || st.phase === 'reveal' && cur.id === 'curd' || st.phase === 'overlap' || st.phase === 'nutrient';
+  const revealFns = st.phase === 'reveal' ? cur.functions : [];
+  return `
+  <div class="pps-meters ${st.phase === 'nutrient' ? 'faded' : ''}" aria-label="Body function meters">
+    ${PLATE_SCAN_METERS.map(key => {
+      if(key === 'digest' && !showDigest) return '';
+      const total = ppsMeterTotal(key);
+      const val = ppsMeterVal(key, st.done);
+      const prev = ppsMeterVal(key, st.done.filter(id => id !== cur.id));
+      const pct = total ? Math.round(val / total * 100) : 0;
+      const prevPct = total ? Math.round(prev / total * 100) : 0;
+      const fn = PLATE_SCAN_FUNCTIONS[key];
+      const glow = revealFns.includes(key) ? 'glow' : '';
+      return `
+      <div class="pps-meter ${key} ${glow}">
+        <div class="pps-meter-icon">${lucide(fn.icon)}</div>
+        <div class="pps-meter-body">
+          <div class="pps-meter-label">${fn.short}</div>
+          <div class="pps-meter-track"><div class="pps-meter-fill" data-fill="${pct}" data-prev="${prevPct}" style="width:${pct}%"></div></div>
+        </div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+/* ---- nutrient meter (extreme-right Nutrient -> Function list; accumulates) ---- */
+function ppsDiscoveredNutrients(doneIds){
+  return PLATE_METER_ORDER.filter(k =>
+    PLATE_SCAN_FOODS.some(f => doneIds.includes(f.id) && (f.nutrients || []).includes(k)));
+}
+function ppsNutrientMeter(st){
+  const cur = ppsCurrentFood(st);
+  const revealed = st.phase === 'reveal';
+  // during guessing show only nutrients from already-decoded foods (never the current answer)
+  const pastDone = st.done.filter(id => id !== cur.id);
+  const shown = revealed ? ppsDiscoveredNutrients(st.done) : ppsDiscoveredNutrients(pastDone);
+  const justAdded = revealed
+    ? shown.filter(k => !ppsDiscoveredNutrients(pastDone).includes(k)) : [];
+  return `
+  <div class="pps-nmeter" aria-label="Nutrients discovered">
+    <h3 class="pps-nmeter-title">${lucide('atom')} What nutrients does this plate have?</h3>
+    <div class="pps-nmeter-rows">
+      ${shown.length ? shown.map(k => {
+        const n = PLATE_METER_NUTRIENTS[k];
+        return `<div class="pps-nrow ${justAdded.includes(k) ? 'is-new' : ''}">
+          <span class="pps-nrow-ic">${lucide(n.icon)}</span>
+          <span class="pps-nrow-txt"><b>${n.name}</b><small>${n.fn}</small></span>
+        </div>`;
+      }).join('') : `<p class="pps-nmeter-empty">Nutrients you decode will appear here.</p>`}
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   SCREEN 12 — Plate Power Scan
+   Decode states (arrival/scan/reveal) share one fixed layout:
+   Question above the plate · plate left/centre · answer options near the
+   plate · nutrient meter on the extreme right · Back + CTA below.
+   Overlap and Nutrient are separate concept states.
+   ============================================================ */
+function screen12(){
+  const st = state.plateScan;
+  if(st.phase === 'overlap')  return ppsOverlapView(st);
+  if(st.phase === 'nutrient') return ppsNutrientView(st);
+  return ppsDecodeView(st); // arrival, scan, reveal
+}
+
+function ppsDecodeView(st){
+  const isScan = st.phase === 'scan' || st.phase === 'reveal';
+  const cur = ppsCurrentFood(st);
+  const question = isScan
+    ? `<p class="pps-prompt">What does <b>${cur.name}</b> help your body do?</p>`
+    : `<p class="pps-intro">This meal is doing several jobs inside your body. Let’s decode them.</p>`;
+  const near = isScan
+    ? ppsOptionsBlock(st)
+    : `<p class="pps-panel-hint">Guess what each food powers inside your body. The nutrient list on the right builds as you decode.</p>`;
+  const progress = isScan
+    ? `<div class="pps-progress"><b>${st.done.length}/${PLATE_SCAN_FOODS.length}</b> foods decoded</div>` : '';
+  // DOM order = responsive stack order: question, plate, options, meter, nav
+  return `
+  <div class="pps pps-decode" data-phase="${st.phase}">
+    <div class="pps-d-question">${question}</div>
+    <div class="pps-d-plate">${ppsPlate(st)}${progress}</div>
+    <div class="pps-d-options">${near}</div>
+    <div class="pps-d-meter">${ppsNutrientMeter(st)}</div>
+    <div class="pps-d-nav">${ppsNav(st)}</div>
+  </div>`;
+}
+
+function ppsOptionsBlock(st){
+  const cur = ppsCurrentFood(st);
+  const revealed = st.phase === 'reveal';
+  const opts = ppsOptionsFor(cur);
+  return `
+    <div class="pps-quiz ${revealed ? 'revealed' : ''}">
+      <div class="pps-options">
+        ${opts.map(key => {
+          const fn = PLATE_SCAN_FUNCTIONS[key];
+          const chosen = st.selections.includes(key);
+          const correct = cur.functions.includes(key);
+          let cls = '';
+          if(revealed){
+            if(correct) cls = 'correct';
+            else if(chosen) cls = 'wrong';
+            else cls = 'dim';
+          } else if(chosen){ cls = 'chosen'; }
+          return `<button class="pps-opt ${cls}" ${revealed ? 'disabled' : ''} onclick="ppsToggle('${key}')" aria-pressed="${chosen}">
+            <span class="pps-opt-ic">${lucide(fn.icon)}</span><span class="pps-opt-lbl">${fn.label}</span>
+            <span class="pps-opt-tick">${revealed && correct ? lucide('check') : ''}</span>
+          </button>`;
+        }).join('')}
+      </div>
+      ${revealed ? `<div class="pps-reveal-pop" id="ppsRevealPop" role="status">${cur.popup}</div>` : ''}
+    </div>`;
+}
+
+/* Overlap — "One Plate. Many Powers." (unchanged layout: plate + arrows + function meters). */
+function ppsOverlapView(st){
+  return `
+  <div class="pps pps-grid" data-phase="overlap">
+    <div class="pps-area-head"><h2 class="pc-title pps-head-title">One Plate. Many Powers.</h2></div>
+    <div class="pps-area-plate">${ppsPlate(st)}</div>
+    <div class="pps-area-panel">
+      ${ppsMeters(st)}
+      <div class="pps-panel-main">
+        <p class="pps-overlap-copy">Different foods support different body functions.</p>
+        <p class="pps-overlap-copy">Some of their functions overlap, which is why every food group plays an important role.</p>
+      </div>
+    </div>
+    <div class="pps-area-nav">${ppsNav(st)}</div>
+  </div>`;
+}
+
+/* Nutrient introduction — a separate, cleared state: no plate, arrows or meters. */
+function ppsNutrientView(st){
+  return `
+  <div class="pps pps-nutrient" data-phase="nutrient">
+    <div class="pps-n-head"><h2 class="pc-title pps-head-title">What gives food these powers?</h2></div>
+    <div class="pps-n-visual">${ppsNutrientVisual(st)}</div>
+    <div class="pps-n-copy">
+      <p class="pps-overlap-copy"><b class="pps-nutrient-lead">Nutrients.</b> Foods contain different nutrients, and each nutrient performs a specific job inside the body.</p>
+      <p class="pps-nfn" id="ppsNFn">${st.selNutrient ? ppsNFnHtml(st.selNutrient) : 'Tap a nutrient to see the job it does.'}</p>
+    </div>
+    <div class="pps-n-nav">${ppsNav(st)}</div>
+  </div>`;
+}
+function ppsNFnHtml(key){
+  const p = NUTRIENT_VISUAL.primary.find(x => x.key === key);
+  return p ? `<b>${p.name}</b> — ${p.fn}` : '';
+}
+
+/* Dynamic nutrient visual — semicircular arc of nutrient nodes around a plate symbol.
+   Built programmatically; the Reference.png asset is never rendered. */
+function ppsNutrientVisual(st){
+  // Wide, shallow elliptical arc so the nodes spread across the screen.
+  const VB = 36;                       // viewBox height (flat, wide)
+  const cx = 50, cy = 30;
+  const RpX = 30, RpY = 20;            // primary: inner arc (larger nodes, near the plate)
+  const RsX = 46, RsY = 25;            // supporting: outer arc (wider spread)
+  const P = NUTRIENT_VISUAL.primary, S = NUTRIENT_VISUAL.supporting;
+  const pAng = i => 154 - i * 25.6;    // 6 primary across the arc
+  const sAng = i => 164 - i * 29.6;    // 6 supporting, wider
+  const pos = (a, Rx, Ry) => [cx + Rx * Math.cos(a * Math.PI / 180), cy - Ry * Math.sin(a * Math.PI / 180)];
+  const topPct = y => (y / VB * 100).toFixed(2);
+
+  const conns = P.map((p, i) => {
+    const [x, y] = pos(pAng(i), RpX, RpY);
+    const mx = (cx + x) / 2, my = (cy + y) / 2 - 3;
+    return `<path class="pps-nv-conn" data-key="${p.key}" style="--d:${300 + i * 90}ms"
+      d="M ${cx} ${cy} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}"/>`;
+  }).join('');
+
+  const primNodes = P.map((p, i) => {
+    const [x, y] = pos(pAng(i), RpX, RpY);
+    return `<button class="pps-nv-node primary" data-key="${p.key}"
+      style="left:${x.toFixed(2)}%;top:${topPct(y)}%;--d:${420 + i * 90}ms;--fd:${1000 + i * 130}ms"
+      onclick="ppsSelectNutrient('${p.key}')" aria-label="${p.name}">
+      <span class="pps-nv-inner"><span class="pps-nv-ic">${lucide(p.icon)}</span><span class="pps-nv-lbl">${p.name}</span></span>
+    </button>`;
+  }).join('');
+
+  return `
+  <div class="pps-nv ${st.selNutrient ? 'has-sel' : ''}">
+    <svg class="pps-nv-lines" viewBox="0 0 100 ${VB}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      ${conns}
+      <g class="pps-nv-plate" transform="translate(${cx} ${cy})">
+        <ellipse class="pps-nv-plate-shadow" cx="0" cy="3.4" rx="13" ry="3"/>
+        <ellipse class="pps-nv-plate-rim" cx="0" cy="0" rx="13" ry="5.4"/>
+        <ellipse class="pps-nv-plate-well" cx="0" cy="-0.6" rx="8" ry="3.2"/>
+      </g>
+    </svg>
+    ${primNodes}
+  </div>`;
+}
+
+function ppsNav(st){
+  const back = `<button class="btn btn-secondary" onclick="ppsBack()">← Back</button>`;
+  let cta = '';
+  const lastFood = st.idx >= PLATE_SCAN_FOODS.length - 1;
+  if(st.phase === 'arrival') cta = `<button class="btn btn-lg" onclick="ppsBegin()">${lucide('scan')} Begin Scan</button>`;
+  else if(st.phase === 'scan') cta = `<button class="btn btn-lg" ${st.selections.length ? '' : 'disabled'} onclick="ppsCheck()">Check My Guess</button>`;
+  else if(st.phase === 'reveal') cta = `<button class="btn btn-lg" onclick="ppsNext()">${lastFood ? 'See the Whole Plate' : 'Scan Next'} ${lucide('arrow')}</button>`;
+  else if(st.phase === 'overlap') cta = `<button class="btn btn-lg" onclick="ppsToNutrient()">Continue ${lucide('arrow')}</button>`;
+  else if(st.phase === 'nutrient') cta = `<button class="btn btn-lg" onclick="ppsDecode()">${lucide('atom')} Decode Nutrients</button>`;
+  return back + cta;
+}
+
+/* ---- interaction handlers ---- */
+function ppsBegin(){ state.plateScan.phase = 'scan'; render(); }
+/* Back exactly reverses each forward transition so state stays consistent. */
+function ppsBack(){
+  const st = state.plateScan;
+  if(st.phase === 'arrival'){ goTo(0); return; }
+  if(st.phase === 'nutrient'){ st.phase = 'overlap'; st.animate = { type:'overlap' }; render(); return; }
+  if(st.phase === 'overlap'){ st.phase = 'reveal'; st.idx = PLATE_SCAN_FOODS.length - 1; st.submitted = true; st.selections = []; render(); return; }
+  if(st.phase === 'reveal'){
+    const cur = ppsCurrentFood(st);
+    st.done = st.done.filter(id => id !== cur.id);   // undo the decode
+    st.phase = 'scan'; st.submitted = false; st.selections = []; render(); return;
+  }
+  if(st.phase === 'scan'){
+    if(st.idx === 0){ st.phase = 'arrival'; st.selections = []; st.submitted = false; render(); return; }
+    st.idx -= 1; st.phase = 'reveal'; st.submitted = true; st.selections = []; render(); return;
+  }
+}
+function ppsToggle(key){
+  const st = state.plateScan;
+  if(st.submitted) return;
+  const i = st.selections.indexOf(key);
+  if(i >= 0) st.selections.splice(i, 1); else st.selections.push(key);
+  render();
+}
+function ppsCheck(){
+  const st = state.plateScan;
+  if(!st.selections.length) return;
+  const cur = ppsCurrentFood(st);
+  st.submitted = true;
+  st.phase = 'reveal';
+  if(!st.done.includes(cur.id)) st.done.push(cur.id);
+  st.animate = { type:'reveal', foodId:cur.id, fns:[...cur.functions] };
+  render();
+}
+function ppsNext(){
+  const st = state.plateScan;
+  if(st.idx >= PLATE_SCAN_FOODS.length - 1){
+    st.phase = 'overlap';
+    st.animate = { type:'overlap' };
+  } else {
+    st.idx += 1;
+    st.selections = [];
+    st.submitted = false;
+    st.phase = 'scan';
+  }
+  render();
+}
+function ppsToNutrient(){
+  state.plateScan.phase = 'nutrient';
+  state.plateScan.selNutrient = null;
+  state.plateScan.animate = { type:'nutrient' };
+  render();
+}
+/* Select a primary nutrient in the dynamic visual. Updates the DOM directly so the
+   one-time entry animation is not restarted on each selection. */
+function ppsSelectNutrient(key){
+  const st = state.plateScan;
+  if(st.phase !== 'nutrient') return;
+  st.selNutrient = key;
+  const wrap = document.querySelector('.pps-nv');
+  if(!wrap) return;
+  wrap.classList.add('has-sel');
+  $all('.pps-nv-node.primary', wrap).forEach(n => n.classList.toggle('selected', n.dataset.key === key));
+  $all('.pps-nv-conn', wrap).forEach(c => c.classList.toggle('active', c.getAttribute('data-key') === key));
+  const el = document.getElementById('ppsNFn');
+  if(el) el.innerHTML = ppsNFnHtml(key);
+}
+function ppsDecode(){ goTo(13); }
+
+/* ---- post-render wiring: meter-fill transitions + particle bursts ---- */
+function wireScreen12(){
+  const st = state.plateScan;
+  const anim = st.animate;
+  st.animate = null;
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if(anim && anim.type === 'reveal'){
+    if(!reduce) ppsLaunchParticles(anim.foodId);  // burst from food toward the nutrient meter
+    ppsScheduleRevealPopHide();                    // compact nutrient pop-up auto-hides after 5s
+  }
+}
+
+/* auto-hide the nutrient reveal pop-up 5s after it appears */
+let ppsRevealPopTimer = null;
+function ppsScheduleRevealPopHide(){
+  if(ppsRevealPopTimer){ clearTimeout(ppsRevealPopTimer); ppsRevealPopTimer = null; }
+  const pop = document.getElementById('ppsRevealPop');
+  if(!pop) return;
+  ppsRevealPopTimer = setTimeout(() => {
+    const el = document.getElementById('ppsRevealPop');
+    if(el) el.classList.add('hide');
+    ppsRevealPopTimer = null;
+  }, 5000);
+}
+
+function ppsLaunchParticles(foodId){
+  const fx = document.getElementById('ppsFx');
+  const src = document.getElementById('ppsAnchor-' + foodId);
+  const target = document.querySelector('.pps-nrow.is-new') || document.querySelector('.pps-nmeter');
+  if(!fx || !src || !target) return;
+  const fxRect = fx.getBoundingClientRect();
+  const s = src.getBoundingClientRect();
+  const m = target.getBoundingClientRect();
+  const sx = s.left + s.width / 2 - fxRect.left;
+  const sy = s.top + s.height / 2 - fxRect.top;
+  const tx = m.left + 20 - fxRect.left;
+  const ty = m.top + m.height / 2 - fxRect.top;
+  for(let i = 0; i < 6; i++){
+    const p = document.createElement('span');
+    p.className = 'pps-particle';
+    p.style.left = sx + 'px';
+    p.style.top = sy + 'px';
+    p.style.setProperty('--dx', (tx - sx) + 'px');
+    p.style.setProperty('--dy', (ty - sy) + 'px');
+    p.style.animationDelay = (i * 70) + 'ms';
+    fx.appendChild(p);
+    setTimeout(() => p.remove(), 900 + i * 70);
+  }
+}
+
+/* ============================================================
+   SCREEN 13 — Beyond Macro vs Micro (4-state analytical activity)
+   State 1 Decode the profile · State 2 Interpret the pattern
+   State 3 Spot the misleading claim · State 4 Final takeaway
+   ============================================================ */
+function mm(){ return state.macroMicro; }
+const MM_STEPS = [
+  { n:1, kicker:'Decode' },
+  { n:2, kicker:'Interpret' },
+  { n:3, kicker:'Fact-check' },
+  { n:4, kicker:'Takeaway' },
+];
+function mmShell(step, heading, prompt, body, nav){
+  const meta = MM_STEPS[step-1];
+  const rail = MM_STEPS.map(s =>
+    `<i class="${s.n === step ? 'on' : (s.n < step ? 'done' : '')}"></i>`).join('');
+  return `
+  <div class="mmx">
+    <div class="mmx-head">
+      <div class="mmx-kicker"><span>${meta.kicker}</span><span class="mmx-count">${String(step).padStart(2,'0')} / 04</span></div>
+      <h2 class="mmx-title">${heading}</h2>
+      ${prompt ? `<p class="mmx-prompt">${prompt}</p>` : ''}
+      <div class="mmx-rail">${rail}</div>
+    </div>
+    <div class="mmx-body">${body}</div>
+    <div class="mmx-nav">${nav}</div>
+  </div>`;
+}
+
+function screen13(){
+  switch(mm().step){
+    case 2:  return mm13Interpret();
+    case 3:  return mm13Claims();
+    case 4:  return mm13Takeaway();
+    default: return mm13Decode();
+  }
+}
+
+/* ---- State 1 : Decode the Nutrition Profile ---- */
+function mm13Decode(){
+  const s = mm();
+  const done = MM_NUTRIENTS.every(n => s.placed[n.id]);
+  const remaining = MM_NUTRIENTS.filter(n => !s.placed[n.id]);
+
+  const nrow = (n) => `
+    <button class="nrow ${s.sel === n.id ? 'sel' : ''}" draggable="true"
+      ondragstart="mmDragStart(event,'${n.id}')" ondragend="mmDragEnd()"
+      onclick="mmPick('${n.id}')">
+      <span class="nrow-name">${n.name}</span>
+      <span class="nrow-amt">${n.amount}<em class="unit">${n.unit}</em></span>
+    </button>`;
+
+  const label = `
+    <div class="nlabel ${done ? 'is-done' : ''}">
+      <div class="nlabel-top">
+        <span class="nlabel-title">Nutrition Profile</span>
+        <span class="nlabel-serv">per serving</span>
+      </div>
+      <div class="nlabel-rule"></div>
+      <div class="nlabel-rows">
+        ${remaining.length
+          ? remaining.map(nrow).join('')
+          : `<div class="nlabel-empty">${lucide('check')} All nutrients sorted</div>`}
+      </div>
+    </div>`;
+
+  const bin = (key) => {
+    const c = MM_CATS[key];
+    const chips = MM_NUTRIENTS.filter(n => s.placed[n.id] === key).map(n => `
+      <span class="mchip">
+        <span class="mchip-name">${n.name}</span>
+        <span class="mchip-amt">${n.amount}<em class="unit">${n.unit}</em></span>
+      </span>`).join('');
+    return `
+    <div class="mmbin ${key} ${s.sel ? 'armed' : ''}"
+      ondragover="event.preventDefault()" ondrop="mmDropDrag(event,'${key}')"
+      onclick="mmDrop('${key}')" aria-label="${c.title}">
+      <div class="mmbin-head"><h3>${c.title}</h3><p>${c.line}</p></div>
+      <div class="mmbin-slot">${chips || `<span class="mmbin-hint">Drop or tap a nutrient here</span>`}</div>
+    </div>`;
+  };
+
+  const feedback = done
+    ? `<div class="mm-banner good">${lucide('check')}<span><b>Macro and micro describe the amount the body needs, not the importance of the nutrient.</b> Notice the units — macros in <em>g</em>, micros in <em>mg</em> and <em>µg</em>.</span></div>`
+    : (s.hint
+        ? `<div class="mm-note warn">Check the unit in which the nutrient is measured.</div>`
+        : `<div class="mm-note">Select a nutrient, then choose its group.</div>`);
+
+  const body = `
+    <div class="mm-decode ${done ? 'mm-complete' : ''}">
+      ${label}
+      <div class="mmbins">${bin('macro')}${bin('micro')}</div>
+    </div>
+    ${feedback}`;
+
+  const nav = `
+    <button class="btn btn-secondary" onclick="goTo(12)">← Back</button>
+    <button class="btn btn-lg" ${done ? '' : 'disabled'} onclick="mmGo(2)">Continue ${lucide('arrow')}</button>`;
+
+  return mmShell(1, 'Decode the Nutrition Profile',
+    'Look at the units. What pattern separates macro and micronutrients?', body, nav);
+}
+
+let mmDragId = null;
+function mmDragStart(ev, id){
+  if(mm().placed[id]){ ev.preventDefault(); return; }
+  mmDragId = id;
+  mm().sel = id;
+  if(ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
+  render();
+}
+function mmDragEnd(){ mmDragId = null; }
+function mmDropDrag(ev, cat){
+  ev.preventDefault();
+  if(mmDragId){ mm().sel = mmDragId; mmDragId = null; }
+  mmDrop(cat);
+}
+function mmPick(id){
+  const s = mm();
+  if(s.placed[id]) return;
+  s.sel = (s.sel === id) ? null : id;
+  s.hint = false;
+  render();
+}
+function mmDrop(cat){
+  const s = mm();
+  const id = s.sel;
+  if(!id) return;
+  const n = MM_NUTRIENTS.find(x => x.id === id);
+  if(n.cat === cat){
+    s.placed[id] = cat;
+    s.sel = null;
+    s.hint = false;
+  } else {
+    s.hint = true;
+  }
+  render();
+}
+function mmGo(step){ mm().step = step; render(); }
+
+/* ---- State 2 : Interpret the Pattern ---- */
+function mm13Interpret(){
+  const s = mm();
+  const Q = MM_INTERPRET;
+  const opts = Q.options.map((o, i) => {
+    let cls = 'mmopt';
+    if(i === Q.correct && (s.interpretDone || s.interpret === i)) cls += ' correct';
+    else if(s.interpret === i) cls += ' wrong';
+    const locked = s.interpretDone ? 'disabled' : '';
+    const mark = (s.interpretDone && i === Q.correct) ? lucide('check')
+      : (s.interpret === i && i !== Q.correct ? '<span class="mmopt-x">✕</span>' : '');
+    return `
+    <button class="${cls}" ${locked} onclick="mmInterpret(${i})">
+      <span class="mmopt-key">${String.fromCharCode(65+i)}</span>
+      <span class="mmopt-text">${o}</span>
+      <span class="mmopt-mark">${mark}</span>
+    </button>`;
+  }).join('');
+
+  const feedback = s.interpretDone
+    ? `<div class="mm-banner good">${lucide('check')}<span>${Q.feedback}</span></div>`
+    : (s.interpret !== null && s.interpret !== Q.correct
+        ? `<div class="mm-note warn">Not quite — reconsider what the prefix describes.</div>`
+        : '');
+
+  const body = `<div class="mmopts">${opts}</div>${feedback}`;
+  const nav = `
+    <button class="btn btn-secondary" onclick="mmGo(1)">← Back</button>
+    <button class="btn btn-lg" ${s.interpretDone ? '' : 'disabled'} onclick="mmGo(3)">Continue ${lucide('arrow')}</button>`;
+
+  return mmShell(2, Q.prompt, '', body, nav);
+}
+function mmInterpret(i){
+  const s = mm();
+  if(s.interpretDone) return;
+  s.interpret = i;
+  if(i === MM_INTERPRET.correct) s.interpretDone = true;
+  render();
+}
+
+/* ---- State 3 : Spot the Misleading Claim ---- */
+function mm13Claims(){
+  const s = mm();
+  const i = s.claim;
+  const c = MM_CLAIMS[i];
+  const chosen = s.claimAns[i];
+  const answered = chosen !== null;
+  const isLast = i === MM_CLAIMS.length - 1;
+
+  const buttons = MM_CLAIM_OPTIONS.map(o => {
+    let cls = 'claim-opt';
+    if(answered){
+      if(o.key === c.correct) cls += ' correct';
+      else if(o.key === chosen) cls += ' wrong';
+      else cls += ' muted';
+    }
+    return `<button class="${cls}" ${answered ? 'disabled' : ''} onclick="mmClaim('${o.key}')">${o.label}</button>`;
+  }).join('');
+
+  const reveal = answered ? `
+    <div class="claim-explain">
+      ${c.reveal.length ? `<div class="claim-reveal">
+        ${c.reveal.map((r, k) => `
+          <span class="rchip ${k === 0 ? 'lead' : ''}">
+            <b>${r.label}</b><em>${r.note}</em>
+          </span>`).join('')}
+      </div>` : ''}
+      <p class="claim-fb ${chosen === c.correct ? 'good' : 'warn'}">${c.feedback}</p>
+    </div>` : '';
+
+  const body = `
+    <div class="claimcard claim-anim" data-c="${i}">
+      <div class="claimcard-meta"><span class="claim-tag">Claim ${i+1} of 3</span><span class="claim-sub">Fact check</span></div>
+      <p class="claimcard-text">“${c.text}”</p>
+      <div class="claim-opts">${buttons}</div>
+      ${reveal}
+    </div>`;
+
+  const nav = `
+    <button class="btn btn-secondary" onclick="mmGo(2)">← Back</button>
+    <button class="btn btn-lg" ${answered ? '' : 'disabled'} onclick="mmClaimNext()">${isLast ? 'See the takeaway' : 'Continue'} ${lucide('arrow')}</button>`;
+
+  return mmShell(3, 'Spot the Misleading Claim',
+    'Nutrition statements may be incorrect or simply incomplete.', body, nav);
+}
+function mmClaim(key){
+  const s = mm();
+  if(s.claimAns[s.claim] !== null) return;
+  s.claimAns[s.claim] = key;
+  render();
+}
+function mmClaimNext(){
+  const s = mm();
+  if(s.claim < MM_CLAIMS.length - 1){ s.claim++; render(); }
+  else mmGo(4);
+}
+
+/* ---- State 4 : Final Takeaway ---- */
+function mm13Takeaway(){
+  const points = MM_TAKEAWAYS.map((t, i) => `
+    <div class="mm-point">
+      <span class="mm-point-n">${i+1}</span>
+      <span class="mm-point-body"><b>${t.lead}</b><em>${t.sub}</em></span>
+    </div>`).join('');
+
+  const body = `
+    <div class="mm-final">
+      ${points}
+      <p class="mm-transition">Next, put a number on it — estimate the energy that foods actually provide.</p>
+    </div>`;
+
+  const nav = `
+    <button class="btn btn-secondary" onclick="mmGo(3)">← Back</button>
+    <button class="btn btn-lg" onclick="goTo(2)">Continue to Guess the Calorie ${lucide('arrow')}</button>`;
+
+  return mmShell(4, 'The Nutrient Profile Matters', '', body, nav);
+}
+
+/* ============================================================
+   SCREEN 14 — Same Calories, Same Nutrition?
+   ============================================================ */
+/* status -> colour class + short word shown alongside the colour (colour is a cue only) */
+const NUTRI_STATUS = {
+  good:       { cls:'good', word:'Good' },
+  borderline: { cls:'warn', word:'Borderline' },
+  low:        { cls:'bad',  word:'Low' },
+  high:       { cls:'bad',  word:'High' },
+};
+function scnMealCard(meal, mode){
+  // mode: 'masked' (??? kcal) | 'count' (animated 0->650) | 'static' (650 kcal)
+  const kcal = MEAL_COMPARISON.kcal;
+  const cal = mode === 'masked'
+    ? `<span class="scn-cal masked">Calories<b>??? kcal</b></span>`
+    : mode === 'count'
+    ? `<span class="scn-cal"><span>Calories</span><b class="scn-count" data-target="${kcal}">0 kcal</b></span>`
+    : `<span class="scn-cal"><span>Calories</span><b>${kcal} kcal</b></span>`;
+  return `
+  <div class="scn-meal">
+    <div class="scn-plate" aria-hidden="true">
+      <div class="scn-plate-foods">
+        ${meal.items.map(it => `<span class="scn-food-badge">${it.img ? `<img src="${it.img}" alt="">` : (ICONS[it.icon] || ICONS.leaf)}</span>`).join('')}
+      </div>
+    </div>
+    <h4 class="scn-meal-name">${meal.name}</h4>
+    <div class="scn-food-list">${meal.items.map(it => `<span>${it.name}</span>`).join(' · ')}</div>
+    ${cal}
+  </div>`;
+}
+function scnLegend(){
+  return `<div class="scn-legend" aria-label="Nutrient status colours">
+    ${MEAL_COMPARISON.legend.map(l => `<span class="scn-leg-item ${l.status}"><i></i>${l.label}</span>`).join('')}
+  </div>`;
+}
+function scnCell(cell){
+  const s = NUTRI_STATUS[cell.status] || NUTRI_STATUS.good;
+  return `<span class="scn-val ${s.cls}"><b>${cell.value} ${cell.unit}</b><span class="scn-status"><i></i>${s.word}</span></span>`;
+}
+function screen14(){
+  const c = state.compare;
+  const M = MEAL_COMPARISON;
+  const phase = c.phase; // 'guess' | 'reveal' | 'compare'
+  const mode = phase === 'guess' ? 'masked' : phase === 'reveal' ? 'count' : 'static';
+
+  const guessBlock = `
+    <div class="scn-ask">
+      <p class="scn-question">${M.guessQuestion}</p>
+      <div class="scn-answers">
+        ${M.guessOptions.map(o => `<button class="scn-ans" onclick="guessCompare('${o.key}')">${o.label}</button>`).join('')}
+      </div>
+    </div>`;
+
+  const revealBlock = `
+    <div class="scn-reveal-cal">
+      <div class="scn-correct">${M.revealTitle}</div>
+      <p class="scn-reveal-line">${M.revealLine}</p>
+      <button class="btn btn-lg" onclick="advanceCompare()">Compare the nutrients →</button>
+    </div>`;
+
+  const nutrientRows = M.nutrients.map((n, i) => `
+    <div class="scn-nrow" style="--i:${i}">
+      <span class="scn-a">${scnCell(n.a)}</span>
+      <span class="scn-mid">${n.name}</span>
+      <span class="scn-b">${scnCell(n.b)}</span>
+    </div>`).join('');
+
+  const compareBlock = `
+    <div class="scn-reveal">
+      ${scnLegend()}
+      <div class="scn-grid">
+        <div class="scn-nrow header"><span class="scn-a">Meal A</span><span class="scn-mid">Nutrient</span><span class="scn-b">Meal B</span></div>
+        ${nutrientRows}
+      </div>
+      <p class="scn-summary">${M.nutrientSummary}</p>
+      <div class="scn-flip-wrap">
+        <button class="scn-flip ${c.flipped ? 'flipped' : ''}" onclick="flipCompareCard()" aria-pressed="${c.flipped}">
+          <span class="scn-flip-inner">
+            <span class="scn-flip-face front">
+              <b>${M.flip.front}</b>
+              <span>${M.flip.frontSub}</span>
+              <em>${M.flip.cta} ↻</em>
+            </span>
+            <span class="scn-flip-face back">
+              <b>${M.flip.back}</b>
+              <span>${M.flip.backSub}</span>
+            </span>
+          </span>
+        </button>
+      </div>
+      <div class="scn-transition ${c.flipped ? 'show' : ''}">
+        <p>${M.transitionLine}</p>
+      </div>
+    </div>`;
+
+  return `
+  <div class="same-cal">
+    <div class="scn-meals">${scnMealCard(M.mealA, mode)}${scnMealCard(M.mealB, mode)}</div>
+    ${phase === 'guess' ? guessBlock : phase === 'reveal' ? revealBlock : compareBlock}
+    <div class="btn-block-nav">
+      <button class="btn btn-secondary" onclick="goTo(2)">← Back</button>
+      ${(phase === 'compare' && c.flipped) ? `<button class="btn btn-lg" onclick="goTo(15)">${M.transitionCta} →</button>` : `<div></div>`}
+    </div>
+  </div>`;
+}
+function guessCompare(key){
+  const c = state.compare;
+  c.guess = key;
+  c.phase = 'reveal';
+  c.counted = false;   // let the wirer animate the calorie count-up once
+  render();
+}
+function advanceCompare(){
+  state.compare.phase = 'compare';
+  render();
+}
+function flipCompareCard(){
+  state.compare.flipped = !state.compare.flipped;
+  render();
+}
+/* Post-render: animate the two calorie counters 0 -> 650 the first time the
+   reveal state is shown (skipped when the user prefers reduced motion). */
+function wireScreen14(){
+  const c = state.compare;
+  if(c.phase !== 'reveal' || c.counted) return;
+  c.counted = true;
+  const els = document.querySelectorAll('#screenRoot .scn-count');
+  if(!els.length) return;
+  const target = MEAL_COMPARISON.kcal;
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduce){ els.forEach(el => el.textContent = target + ' kcal'); return; }
+  const dur = 850;
+  let start = null;
+  function step(ts){
+    if(start === null) start = ts;
+    const t = Math.min(1, (ts - start) / dur);
+    const eased = 1 - Math.pow(1 - t, 3);
+    const val = Math.round(eased * target);
+    els.forEach(el => el.textContent = val + ' kcal');
+    if(t < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+  // guarantee the final value lands even if rAF is throttled (e.g. the tab is backgrounded)
+  setTimeout(() => els.forEach(el => el.textContent = target + ' kcal'), dur + 150);
+}
+
+/* ============================================================
+   SCREEN 15 — What Does the Body Receive?
+   (individual consolidation of the old Muscle/Bone/Heart role screens)
+   ============================================================ */
+const BODY_BODY_WASH = 'linear-gradient(160deg, rgba(46,139,127,.52), rgba(11,61,58,.74))';
+function bodyVisualFor(need){
+  if(need && need.visual !== 'body' && SYSTEM_VISUALS[need.visual]) return SYSTEM_VISUALS[need.visual];
+  return { img: SYSTEM_VISUALS.muscle.img, wash: BODY_BODY_WASH };
+}
+function screen15(){
+  const st = state.bodyReceive;
+  const sel = st.selected ? BODY_NEEDS.find(n => n.key === st.selected) : null;
+  const vis = bodyVisualFor(sel);
+  const exploredCount = st.explored.length;
+  const canContinue = exploredCount >= BODY_EXPLORE_TARGET;
+  const shown = Math.min(exploredCount, BODY_EXPLORE_TARGET);
+  return `
+  <div class="wbr">
+    <p class="wbr-sub">A meal does more than provide calories. Explore how its nutrients work together across the body.</p>
+    <div class="wbr-stage">
+      <div class="wbr-left">
+        <div class="wbr-plate ${sel ? 'active' : ''}" aria-hidden="true">
+          ${PLATE_MEAL.map(f => `<span class="wbr-food">${f.img ? `<img src="${f.img}" alt="">` : (ICONS[f.icon] || ICONS.leaf)}</span>`).join('')}
+        </div>
+        <div class="wbr-needs" role="group" aria-label="Body needs">
+          ${BODY_NEEDS.map(n => `
+            <button class="wbr-need ${st.selected === n.key ? 'selected' : ''} ${st.explored.includes(n.key) ? 'explored' : ''}" onclick="selectBodyNeed('${n.key}')" aria-pressed="${st.selected === n.key}">
+              <span class="wbr-need-ic">${ICONS[n.icon] || ICONS.leaf}</span><span>${n.label}</span>
+            </button>`).join('')}
+        </div>
+        <div class="wbr-progress">${canContinue ? 'All key needs explored ✓' : `${shown} of ${BODY_EXPLORE_TARGET} explored`}</div>
+      </div>
+      <div class="wbr-body">
+        <div class="wbr-figure ${sel ? 'active' : ''}" style="background-image:${vis.wash}, url('${vis.img}')"></div>
+        <div class="wbr-info" aria-live="polite">
+          ${sel ? `
+            <h3>${sel.label}</h3>
+            <div class="contrib-chips small">${sel.nutrients.map(x => `<span class="contrib-chip">${x}</span>`).join('')}</div>
+            <p class="wbr-msg">${sel.message}</p>
+          ` : `<p class="wbr-hint">Select a body need to see which nutrients from the meal help support it.</p>`}
+        </div>
+      </div>
+    </div>
+    <div class="wbr-takeaway ${canContinue ? 'show' : ''}">
+      <b>One meal can support many parts of the body because foods contain combinations of nutrients.</b>
+      <span>The body does not use nutrients in isolation — they work together as a system.</span>
+    </div>
+    <div class="btn-block-nav">
+      <button class="btn btn-secondary" onclick="goTo(14)">← Back</button>
+      <button class="btn btn-lg" ${canContinue ? '' : 'disabled'} onclick="goTo(17)">Change the Plate →</button>
+    </div>
+  </div>`;
+}
+function selectBodyNeed(key){
+  const st = state.bodyReceive;
+  st.selected = key;
+  if(!st.explored.includes(key)) st.explored.push(key);
+  render();
+}
+
+/* ============================================================
+   SCREEN 16 — Energy Needs Explorer
+   (individual reframe of the old parent-profile input UI)
+   ============================================================ */
+/* Educational approximation only — sex-neutral Mifflin–St Jeor BMR × activity factor.
+   NOT a medical, personalised or dietary prescription. Rounded to the nearest 50 kcal. */
+function estimateDailyEnergy(p){
+  const bmr = 10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age - 78; // -78 ≈ midpoint of male(+5)/female(-161)
+  const a = ENERGY_ACTIVITY.find(x => x.key === p.activity) || { mult: 1.55 };
+  return Math.round((bmr * a.mult) / 50) * 50;
+}
+function isValidProfile(p){
+  const inRange = (v, [lo, hi]) => typeof v === 'number' && !isNaN(v) && v >= lo && v <= hi;
+  return inRange(p.age, ENERGY_BOUNDS.age) && inRange(p.heightCm, ENERGY_BOUNDS.heightCm)
+      && inRange(p.weightKg, ENERGY_BOUNDS.weightKg) && ENERGY_ACTIVITY.some(a => a.key === p.activity);
+}
+function currentMealKcal(){
+  if(state.finalPlate && state.finalPlate.ids && state.finalPlate.ids.length){
+    return { label:'Your plate', kcal: state.finalPlate.kcal };
+  }
+  const plate = (state.parent && state.parent.plate) || [];
+  if(plate.length){ return { label:'Your plate', kcal: Math.round(sumFoodTags(plate, ['kcal']).kcal) }; }
+  return { label: ENERGY_EXAMPLE_MEAL.label, kcal: ENERGY_EXAMPLE_MEAL.kcal };
+}
+
+function screen16(){
+  return state.energy.phase === 'explore' ? renderEnergyExplore() : renderEnergyBuild();
+}
+function renderEnergyExplore(){
+  const e = state.energy;
+  const answered = e.part1 !== null;
+  const correct = e.part1 === 'no';
+  return `
+  <div class="ene">
+    <p class="ene-sub">The same meal gives everyone the same amount of energy — but everyone's daily energy needs are not the same.</p>
+    <div class="ene-factors">
+      <span class="ene-q">What factors might change how much energy a person needs in a day?</span>
+      <div class="ene-chips">
+        ${ENERGY_FACTOR_CHIPS.map(f => `<button class="ene-chip ${e.factors.includes(f) ? 'on' : ''}" onclick="toggleEnergyFactor('${f}')">${f}</button>`).join('')}
+      </div>
+    </div>
+    <div class="ene-profiles">
+      ${ENERGY_PROFILES.map(p => `
+        <div class="ene-profile">
+          <div class="ene-avatar">${ICONS.pulse}</div>
+          <h4>${p.name}</h4>
+          <span>${p.age} years old</span>
+          <span class="ene-note">${p.note}</span>
+        </div>`).join('')}
+    </div>
+    <div class="ene-ask">
+      <p class="ene-q">Do all three profiles need exactly the same amount of energy every day?</p>
+      <div class="ene-answers">
+        <button class="ene-ans ${e.part1==='yes'?'picked':''}" onclick="answerEnergyPart1('yes')">Yes</button>
+        <button class="ene-ans ${e.part1==='no'?'picked':''}" onclick="answerEnergyPart1('no')">No</button>
+      </div>
+      ${answered ? `<div class="ene-feedback ${correct?'good':'warn'}">${correct
+        ? 'Correct. Daily energy needs can vary because bodies and activity levels differ.'
+        : 'Look at their activity levels and body details. Even at the same age, energy needs can differ.'}</div>` : ''}
+    </div>
+    <div class="btn-block-nav">
+      <button class="btn btn-secondary" onclick="goTo(18)">← Back</button>
+      <button class="btn btn-lg" ${correct ? '' : 'disabled'} onclick="energyToBuild()">Build a Profile →</button>
+    </div>
+  </div>`;
+}
+function renderEnergyBuild(){
+  const e = state.energy;
+  const p = e.profile;
+  const valid = isValidProfile(p);
+  const estimate = valid ? estimateDailyEnergy(p) : null;
+  const meal = currentMealKcal();
+  const pct = estimate ? Math.round((meal.kcal / estimate) * 100) : 0;
+  const stepper = (field, label, unit) => {
+    const [min, max] = ENERGY_BOUNDS[field];
+    return `
+    <div class="metric-stepper">
+      <div class="lbl">${label}</div>
+      <div class="stepper-row">
+        <button class="stepper-btn" onclick="adjustEnergyMetric('${field}',-1)">−</button>
+        <div class="stepper-val">${p[field]}<small>${unit}</small></div>
+        <button class="stepper-btn" onclick="adjustEnergyMetric('${field}',1)">+</button>
+      </div>
+    </div>`;
+  };
+  return `
+  <div class="ene ene-build">
+    <div class="ene-build-grid">
+      <div class="ene-form card">
+        <h3 class="ene-form-title">Build a Profile</h3>
+        <div class="metric-grid ene-metrics">
+          ${stepper('age', 'Age', 'yr')}
+          ${stepper('heightCm', 'Height', 'cm')}
+          ${stepper('weightKg', 'Weight', 'kg')}
+        </div>
+        <div class="lbl ene-act-lbl">Activity level</div>
+        <div class="ene-acts">
+          ${ENERGY_ACTIVITY.map(a => `
+            <button class="ene-act ${p.activity===a.key?'on':''}" onclick="setEnergyActivity('${a.key}')" title="${a.desc}">
+              <span class="ene-act-ic">${ICONS[a.icon]||ICONS.pulse}</span>
+              <span class="ene-act-name">${a.label}</span>
+              <span class="ene-act-desc">${a.desc}</span>
+            </button>`).join('')}
+        </div>
+      </div>
+      <div class="ene-result">
+        ${valid ? `
+          <div class="ene-est card">
+            <span class="ene-est-lbl">Approximate Daily Energy Need</span>
+            <div class="ene-est-num">${estimate}<small>kcal/day</small></div>
+            <span class="ene-est-tag">Approximate · educational estimate · not a medical recommendation</span>
+          </div>
+          <div class="ene-compare-prompt">${e.comparisonDone
+            ? 'The body details stayed the same, but the estimated energy need changed because the activity level changed.'
+            : 'Keep the age, height and weight the same. What happens when you change only the activity level?'}</div>
+          <div class="ene-meal">
+            <div class="ene-meal-row"><span>${meal.label}</span><b>~${meal.kcal} kcal</b></div>
+            <div class="ene-meal-bar"><div class="ene-meal-fill" style="width:${clamp(pct,0,100)}%"></div></div>
+            <div class="ene-meal-cap">That meal is about <b>${pct}%</b> of this profile's estimated daily energy.</div>
+          </div>
+        ` : `<div class="ene-invalid card">Check the profile details before calculating the estimate.</div>`}
+      </div>
+    </div>
+    <div class="ene-note-line">This is an estimate for learning. Real energy needs can vary and should not be used as a strict eating target.</div>
+    <div class="btn-block-nav">
+      <button class="btn btn-secondary" onclick="energyToExplore()">← Back</button>
+      <button class="btn btn-lg" ${e.comparisonDone ? '' : 'disabled'} onclick="goTo(19)">Complete the Mission →</button>
+    </div>
+  </div>`;
+}
+function toggleEnergyFactor(f){
+  const arr = state.energy.factors;
+  const i = arr.indexOf(f);
+  if(i >= 0) arr.splice(i, 1); else arr.push(f);
+  render();
+}
+function answerEnergyPart1(ans){ state.energy.part1 = ans; render(); }
+function energyToBuild(){
+  const e = state.energy;
+  e.phase = 'build';
+  e.baseline = { ...e.profile };       // snapshot for the change-one-variable comparison
+  e.comparisonDone = false;
+  render();
+}
+function energyToExplore(){ state.energy.phase = 'explore'; render(); }
+function checkEnergyComparison(){
+  const e = state.energy, b = e.baseline, p = e.profile;
+  if(!b) return;
+  if(p.age === b.age && p.heightCm === b.heightCm && p.weightKg === b.weightKg && p.activity !== b.activity){
+    e.comparisonDone = true;           // latched — never reset except on re-enter/restart
+  }
+}
+function adjustEnergyMetric(field, delta){
+  const [min, max] = ENERGY_BOUNDS[field];
+  state.energy.profile[field] = clamp(state.energy.profile[field] + delta, min, max);
+  checkEnergyComparison();
+  render();
+}
+function setEnergyActivity(key){
+  state.energy.profile.activity = key;
+  checkEnergyComparison();
+  render();
+}
+
+/* ============================================================
+   SHARED plate builder + live dashboard (Screens 17 & 18)
+   One food library, one calculation utility, one dashboard.
+   ============================================================ */
+function foodNutrientTags(f){
+  const t = [];
+  if(f.protein >= 10) t.push('protein');
+  if(f.carbs   >= 20) t.push('carbs');
+  if(f.fat     >= 10) t.push('fats');
+  if(f.calcium >= 150) t.push('calcium');
+  if(f.vitD    >= 50) t.push('vitamin D');
+  if(f.fibre   >= 4) t.push('fibre');
+  return t;
+}
+/* Single source of truth for plate nutrition. Used by Free Experiment AND Decision Challenge. */
+function computePlate(ids){
+  const s = sumFoodTags(ids, ['kcal', 'carbs', 'protein', 'fat']);
+  const tags = new Set(), groups = new Set();
+  ids.forEach(id => { const f = FOOD_BY_ID[id]; if(!f) return; foodNutrientTags(f).forEach(x => tags.add(x)); (f.groups || []).forEach(g => groups.add(g)); });
+  return { kcal:Math.round(s.kcal), carbs:Math.round(s.carbs), protein:Math.round(s.protein), fat:Math.round(s.fat),
+    variety:tags.size, tags:[...tags], diversity:groups.size };
+}
+function builderChip(f, action, removable){
+  const primary = f.groups[0];
+  const groupClass = 'tag-' + (primary === 'watch' ? 'watch' : primary === 'muscle' ? 'protein' : primary === 'bone' ? 'calcium' : 'heart');
+  const iconKey = primary === 'watch' ? 'watch' : primary === 'muscle' ? 'muscle' : primary === 'bone' ? 'drop' : 'leaf';
+  const dragAttr = removable ? '' : ' draggable="true"';
+  return `<button class="food-chip ${groupClass}"${dragAttr} data-food="${f.id}" onclick="${action}">
+    <span class="fc-dot">${ICONS[iconKey]}</span>${f.name}${removable ? '<span class="fc-x">✕</span>' : ''}</button>`;
+}
+function activeStore(){ return state.screen === 18 ? state.decision.builder : state.freePlate; }
+function plateAddCore(store, id){
+  const before = computePlate(store.items);
+  store.items.push(id);
+  store.prev = before;
+  store.msg = changeMsg('Added ' + FOOD_BY_ID[id].name, before, computePlate(store.items));
+}
+function plateRemoveCore(store, idx){
+  const id = store.items[idx]; if(id == null) return;
+  const before = computePlate(store.items);
+  store.items.splice(idx, 1);
+  store.prev = before;
+  store.msg = changeMsg('Removed ' + FOOD_BY_ID[id].name, before, computePlate(store.items));
+}
+function changeMsg(action, b, a){
+  const parts = [];
+  const arrow = (k, lbl) => { if(a[k] > b[k]) parts.push(lbl + ' ↑'); else if(a[k] < b[k]) parts.push(lbl + ' ↓'); };
+  arrow('kcal', 'Calories'); arrow('protein', 'Protein'); arrow('carbs', 'Carbs'); arrow('fat', 'Fat');
+  if(a.variety !== b.variety) parts.push('Variety ' + (a.variety > b.variety ? '↑' : '↓'));
+  return action + (parts.length ? ' — ' + parts.join('  ') : ' — totals unchanged');
+}
+function builderAdd(id){
+  const store = activeStore();
+  plateAddCore(store, id);
+  if(state.screen === 18 && state.decision.phase === 'edit'){ state.decision.changes++; state.decision.feedback = null; }
+  render();
+}
+function builderRemove(i){
+  const store = activeStore();
+  plateRemoveCore(store, i);
+  if(state.screen === 18 && state.decision.phase === 'edit'){ state.decision.changes++; state.decision.feedback = null; }
+  render();
+}
+function dashTile(label, cur, prev, unit){
+  let d = '';
+  if(prev != null && cur !== prev){ d = cur > prev
+    ? '<span class="dt-arw up" aria-label="increased">▲</span>'
+    : '<span class="dt-arw down" aria-label="decreased">▼</span>'; }
+  return `<div class="dash-tile"><span class="dt-lbl">${label}</span><b>${cur}${unit ? `<i>${unit}</i>` : ''}${d}</b></div>`;
+}
+function builderHtml(store){
+  const t = computePlate(store.items);
+  const p = store.prev;
+  return `
+  <div class="cmp-builder">
+    <div class="cmp-library card">
+      <div class="cmp-lbl">Food library <span>tap to add</span></div>
+      <div class="cmp-lib" id="cmpLib">
+        ${FOODS.map(f => builderChip(f, `builderAdd('${f.id}')`, false)).join('')}
+      </div>
+    </div>
+    <div class="cmp-plate-col">
+      <div class="cmp-plate-wrap card">
+        <div class="cmp-lbl">Your plate <span>tap an item to remove</span></div>
+        <div class="cmp-plate" id="cmpPlate">
+          ${store.items.length
+            ? store.items.map((id, i) => builderChip(FOOD_BY_ID[id], `builderRemove(${i})`, true)).join('')
+            : '<div class="cmp-empty">Tap foods from the library to build a plate</div>'}
+        </div>
+      </div>
+      <div class="cmp-dash card" aria-live="polite">
+        ${dashTile('Calories', t.kcal, p && p.kcal, '')}
+        ${dashTile('Carbs', t.carbs, p && p.carbs, 'g')}
+        ${dashTile('Protein', t.protein, p && p.protein, 'g')}
+        ${dashTile('Fats', t.fat, p && p.fat, 'g')}
+        ${dashTile('Variety', t.variety, p && p.variety, ' types')}
+      </div>
+      <div class="cmp-msg" aria-live="polite">${store.msg || 'Add or remove a food to see how the plate changes.'}</div>
+    </div>
+  </div>`;
+}
+function wireBuilder(){
+  const lib = document.getElementById('cmpLib');
+  const plate = document.getElementById('cmpPlate');
+  makeDraggable(lib, 'food');
+  wireDropZone(plate, id => builderAdd(id));
+}
+
+/* ============================================================
+   SCREEN 17 — Create My Plate — Free Experiment
+   ============================================================ */
+function screen17(){
+  return `
+  <div class="cmp">
+    <p class="cmp-sub">Add, remove and swap foods freely. The dashboard updates after every change and shows what moved.</p>
+    ${builderHtml(state.freePlate)}
+    <div class="btn-block-nav">
+      <button class="btn btn-secondary" onclick="goTo(15)">← Back</button>
+      <button class="btn btn-lg" onclick="beginDecision()">Take the Challenge →</button>
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   SCREEN 18 — Create My Plate — Decision Challenge
+   ============================================================ */
+function startDecisionChallenge(i, seed){
+  const d = state.decision, ch = DECISION_CHALLENGES[i];
+  d.idx = i; d.phase = 'edit'; d.changes = 0; d.attempts = 0; d.hintShown = false; d.feedback = null;
+  d.done[i] = false; d.reflection[i] = null;
+  const items = seed ? [...seed] : [...ch.startPlate];  // Challenge 1 carries the Free Experiment plate
+  d.startItems = [...items];                            // baseline for evaluation + Reset Challenge
+  d.builder = { items:[...items], prev:null, msg:'' };
+}
+/* Enter the Decision Challenge, carrying the Free Experiment plate into Challenge 1 on first entry only
+   (returning later preserves in-progress challenge state). */
+function beginDecision(){
+  const d = state.decision;
+  if(!d.started){ d.started = true; startDecisionChallenge(0, state.freePlate.items); }
+  goTo(18);
+}
+function decisionRange(ch){
+  const ref = computePlate(ch.refPlate);
+  const tol = ch.tolerance || 0.1;
+  return { ref, lo:Math.round(ref.kcal * (1 - tol) / 10) * 10, hi:Math.round(ref.kcal * (1 + tol) / 10) * 10 };
+}
+function evaluateChallenge(ch, store){
+  const now = computePlate(store.items);
+  const start = computePlate(state.decision.startItems);   // actual starting plate (carried or defined)
+  if(!store.items.length) return { ok:false, text:'Add at least one food to the plate first.' };
+  if(ch.maxChanges && state.decision.changes > ch.maxChanges)
+    return { ok:false, text:`That used more than ${ch.maxChanges} changes. Use Reset Challenge to try again within the limit.` };
+  switch(ch.type){
+    case 'protein':
+      return now.protein >= start.protein + ch.minDelta ? { ok:true, text:ch.success } : { ok:false, text:ch.retry };
+    case 'variety':
+      return (now.variety > start.variety && now.diversity > start.diversity) ? { ok:true, text:ch.success } : { ok:false, text:ch.retry };
+    case 'similarCal': {
+      const { ref, lo, hi } = decisionRange(ch);
+      const sameAsRef = store.items.length === ch.refPlate.length && ch.refPlate.every(x => store.items.includes(x));
+      if(now.kcal < lo) return { ok:false, text:'Your calories are currently below the target range.' };
+      if(now.kcal > hi) return { ok:false, text:'Your calories are currently above the target range.' };
+      if(sameAsRef)     return { ok:false, text:'Try creating a plate that is more different from the reference meal.' };
+      if(!(now.variety > ref.variety && now.diversity > ref.diversity))
+        return { ok:false, text:'The calories are close, but the plate needs greater nutrient variety.' };
+      return { ok:true, text:ch.success };
+    }
+  }
+  return { ok:false, text:'Keep adjusting the plate.' };
+}
+function checkPlate(){
+  const d = state.decision, ch = DECISION_CHALLENGES[d.idx];
+  if(d.done[d.idx]) return;              // prevent duplicate success submissions
+  d.attempts++;
+  const res = evaluateChallenge(ch, d.builder);
+  d.feedback = res;
+  if(res.ok){ d.done[d.idx] = true; d.phase = 'reflect'; }
+  else if(d.attempts >= 2 && ch.hint) d.hintShown = true;
+  render();
+  if(res.ok){ const el = document.querySelector('.cmp-reflect'); if(el) el.focus(); }
+}
+function answerDecisionReflection(i){ state.decision.reflection[state.decision.idx] = i; render(); }
+function nextChallenge(){
+  const d = state.decision;
+  if(d.idx >= DECISION_CHALLENGES.length - 1){
+    const cp = computePlate(d.builder.items);
+    d.finalPlate = { ids:[...d.builder.items], kcal:cp.kcal, protein:cp.protein, carbs:cp.carbs, fat:cp.fat, variety:cp.variety };
+    state.finalPlate = d.finalPlate;    // handed to Energy Needs Explorer
+    d.completed = true;
+    render();
+    return;
+  }
+  startDecisionChallenge(d.idx + 1);
+  render();
+}
+function resetChallenge(){
+  const d = state.decision;                              // restore THIS challenge's captured start plate
+  d.builder = { items:[...d.startItems], prev:null, msg:'' };
+  d.changes = 0; d.attempts = 0; d.hintShown = false; d.feedback = null;
+  d.phase = 'edit'; d.done[d.idx] = false; d.reflection[d.idx] = null;
+  render();
+}
+function screen18(){
+  const d = state.decision;
+  if(d.completed) return renderDecisionComplete();
+  const ch = DECISION_CHALLENGES[d.idx];
+  const isReflect = d.phase === 'reflect';
+  const range = ch.type === 'similarCal' ? decisionRange(ch) : null;
+  const limitChip = ch.type === 'similarCal'
+    ? `Target energy range: approximately ${range.lo}–${range.hi} kcal`
+    : `${Math.min(d.changes, ch.maxChanges)} of ${ch.maxChanges} changes used`;
+  const fb = d.feedback;
+  const reflectionAnswered = d.reflection[d.idx] !== null;
+  return `
+  <div class="cmp cmp-challenge">
+    <div class="cmp-head">
+      <div class="cmp-head-top">
+        <span class="cmp-badge">Challenge ${d.idx + 1} of ${DECISION_CHALLENGES.length}</span>
+        <div class="cmp-cdots">${DECISION_CHALLENGES.map((c, i) => `<span class="cdot ${d.done[i] ? 'done' : ''} ${i === d.idx ? 'cur' : ''}"></span>`).join('')}</div>
+      </div>
+      <h3 class="cmp-ch-title">${ch.title}</h3>
+      <p class="cmp-ch-inst">${ch.instruction}</p>
+      <div class="cmp-limits"><span class="cmp-limit-chip">${limitChip}</span>
+        ${d.hintShown && ch.hint ? `<span class="cmp-hint">💡 ${ch.hint}</span>` : ''}</div>
+    </div>
+    ${ch.type === 'similarCal' && !isReflect ? `<div class="cmp-ref">Reference meal: ${ch.refPlate.map(id => FOOD_BY_ID[id].name).join(' + ')} · ~${range.ref.kcal} kcal · variety ${range.ref.variety}</div>` : ''}
+    ${!isReflect ? builderHtml(d.builder) : ''}
+    ${fb ? `<div class="cmp-feedback ${fb.ok ? 'ok' : 'no'}"><span class="cmp-fb-ic">${fb.ok ? '✓' : '↻'}</span>${fb.text}</div>` : ''}
+    ${isReflect ? `
+      <div class="cmp-reflect" tabindex="-1">
+        <p class="cmp-reflect-q">${ch.reflection.q}</p>
+        <div class="cmp-reflect-opts">
+          ${ch.reflection.options.map((o, i) => `<button class="cmp-reflect-opt ${d.reflection[d.idx] === i ? (i === ch.reflection.correct ? 'good' : 'bad') : ''}" onclick="answerDecisionReflection(${i})">${o}</button>`).join('')}
+        </div>
+      </div>` : ''}
+    <div class="btn-block-nav cmp-nav">
+      <button class="btn btn-secondary" onclick="goTo(17)">← Back</button>
+      <button class="btn btn-secondary btn-sm" onclick="resetChallenge()">Reset Challenge</button>
+      ${isReflect
+        ? `<button class="btn btn-lg" ${reflectionAnswered ? '' : 'disabled'} onclick="nextChallenge()" ${reflectionAnswered ? '' : 'title="Answer the reflection to continue"'}>${d.idx >= DECISION_CHALLENGES.length - 1 ? 'Finish Challenges →' : 'Next Challenge →'}</button>`
+        : `<button class="btn btn-lg" onclick="checkPlate()">Check My Plate</button>`}
+    </div>
+  </div>`;
+}
+function renderDecisionComplete(){
+  return `
+  <div class="cmp cmp-complete">
+    <div class="cmp-complete-card card">
+      <h3>You changed the plate with purpose.</h3>
+      <div class="cmp-caps">
+        <div class="cmp-cap"><span>✓</span>Increased a nutrient contribution</div>
+        <div class="cmp-cap"><span>✓</span>Improved nutrient variety</div>
+        <div class="cmp-cap"><span>✓</span>Compared meals beyond calories</div>
+      </div>
+      <p class="cmp-takeaway">There is often more than one way to improve a plate. The dashboard helps you explain what changed and why.</p>
+    </div>
+    <div class="btn-block-nav">
+      <button class="btn btn-secondary" onclick="goTo(17)">← Back</button>
+      <button class="btn btn-lg" onclick="goTo(16)">Explore Energy Needs →</button>
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   SCREEN 19 — Reflection and Mission Complete
+   ============================================================ */
+function reflectPlate(){
+  if(state.finalPlate && state.finalPlate.ids && state.finalPlate.ids.length){
+    const f = state.finalPlate;
+    return { kcal:f.kcal, protein:f.protein, carbs:f.carbs, fat:f.fat, variety:f.variety };
+  }
+  return computePlate(state.freePlate.items);   // fallback: last completed example plate
+}
+function reflectRecapHtml(){
+  return `<div class="rfl-recap">${MISSION_RECAP.map(s => `
+    <div class="rfl-step"><span class="rfl-step-ic">${ICONS[s.icon] || ICONS.leaf}</span><b>${s.label}</b><span>${s.line}</span></div>`).join('')}</div>`;
+}
+function reflectQBlock(cfg, sel, handler){
+  const wrong = sel && sel !== cfg.correct;
+  const fb = wrong ? (cfg.options.find(o => o.id === sel) || {}).fb : '';
+  return `
+  <div class="rfl-q card">
+    <p class="rfl-q-text">${cfg.q}</p>
+    <div class="rfl-opts" role="group" aria-label="Answer options">
+      ${cfg.options.map(o => {
+        let cls = '', mark = '';
+        if(sel === o.id){ cls = o.id === cfg.correct ? 'good' : 'bad'; mark = o.id === cfg.correct ? ' ✓' : ' ✗'; }
+        return `<button class="cmp-reflect-opt ${cls}" onclick="${handler}('${o.id}')" aria-pressed="${sel === o.id}">${o.text}${mark ? `<span class="rfl-mark">${mark}</span>` : ''}</button>`;
+      }).join('')}
+    </div>
+    ${wrong ? `<div class="rfl-fb warn" role="status" tabindex="-1">${fb}</div>` : ''}
+  </div>`;
+}
+function navBack16(extra){
+  return `<div class="btn-block-nav"><button class="btn btn-secondary" onclick="goTo(16)">← Back</button>${extra || '<div></div>'}</div>`;
+}
+function screen19(){
+  const r = state.reflect;
+  if(r.step === 'complete') return renderMissionComplete();
+  let body = '';
+  if(r.step === 'q1'){
+    body = reflectRecapHtml() + reflectQBlock(REFLECT_Q1, r.q1, 'answerReflectQ1') + navBack16();
+  } else if(r.step === 'q1result'){
+    body = reflectRecapHtml()
+      + `<div class="rfl-result card"><div class="rfl-confirm">✓ ${REFLECT_Q1.confirm}</div><p class="rfl-explain">${REFLECT_Q1.explain}</p></div>`
+      + navBack16(`<button class="btn btn-lg" onclick="reflectQ1Continue()">Continue →</button>`);
+  } else if(r.step === 'q2'){
+    body = renderReflectPlate() + reflectQBlock(REFLECT_Q2, r.q2, 'answerReflectQ2') + navBack16();
+  }
+  return `<div class="rfl"><p class="rfl-sub">Use everything you explored to decode one final question.</p>${body}</div>`;
+}
+function renderReflectPlate(){
+  const p = reflectPlate();
+  return `
+  <div class="rfl-plate card">
+    <div class="cmp-lbl">Your final plate</div>
+    <div class="rfl-plate-dash">
+      ${dashTile('Calories', p.kcal, null, '')}
+      ${dashTile('Protein', p.protein, null, 'g')}
+      ${dashTile('Carbs', p.carbs, null, 'g')}
+      ${dashTile('Fats', p.fat, null, 'g')}
+      ${dashTile('Variety', p.variety, null, ' types')}
+    </div>
+  </div>`;
+}
+function renderMissionComplete(){
+  const r = state.reflect;
+  return `
+  <div class="rfl rfl-complete">
+    <div class="rfl-mc card">
+      <div class="rfl-mc-badge">MISSION COMPLETE</div>
+      <h2 class="rfl-mc-h" role="status" aria-live="polite" tabindex="-1">You can now decode a meal as a system of energy and nutrients.</h2>
+      <p class="rfl-mc-sub">You explored how foods contribute to the body, how plate changes affect several nutritional values and why people may have different approximate energy needs.</p>
+      <div class="rfl-caps">
+        ${MISSION_CAPABILITIES.map(c => `<div class="rfl-cap"><span aria-hidden="true">✓</span>${c}</div>`).join('')}
+      </div>
+    </div>
+    <div class="btn-block-nav rfl-mc-nav">
+      <button class="btn btn-secondary" onclick="goTo(16)">← Back</button>
+      <button class="btn btn-secondary btn-sm" onclick="playAgain()">Restart Mission</button>
+      <button class="btn btn-lg" onclick="goTo(20)">See the Bigger Picture →</button>
+    </div>
+  </div>`;
+}
+function focusReflectFeedback(){ const el = document.querySelector('.rfl-fb'); if(el) el.focus(); }
+function answerReflectQ1(id){
+  const r = state.reflect; r.q1 = id;
+  if(id === REFLECT_Q1.correct){ r.q1Correct = true; r.step = 'q1result'; }
+  render();
+  if(state.reflect.step === 'q1') focusReflectFeedback();
+}
+function reflectQ1Continue(){ state.reflect.step = 'q2'; render(); }
+function answerReflectQ2(id){
+  const r = state.reflect; r.q2 = id;
+  if(id === REFLECT_Q2.correct){ r.q2Correct = true; r.completed = true; r.step = 'complete'; }
+  render();
+  if(state.reflect.step === 'complete'){ const h = document.querySelector('.rfl-mc-h'); if(h) h.focus(); }
+  else focusReflectFeedback();
+}
+
+/* ============================================================
+   SCREEN 20 — The Bigger Health Picture (ending)
+   ============================================================ */
+function bhpPlateData(){
+  const ids = (state.finalPlate && state.finalPlate.ids && state.finalPlate.ids.length)
+    ? state.finalPlate.ids : state.freePlate.items;
+  return { ids, ...computePlate(ids) };
+}
+function screen20(){
+  const b = state.bigPicture;
+  const p = bhpPlateData();
+  const showBody = b.stage >= 2, showFactors = b.stage >= 3, atEnd = b.stage >= 4;
+  return `
+  <div class="bhp">
+    ${!atEnd ? `<div class="bhp-msg" role="status" aria-live="polite">${BHP_STAGES[b.stage - 1].msg}</div>` : ''}
+    <div class="bhp-stage">
+      <div class="bhp-core">
+        <div class="bhp-plate card">
+          <div class="cmp-lbl">Your plate</div>
+          <div class="bhp-foods">${p.ids.map(id => `<span class="bhp-food">${FOOD_BY_ID[id] ? FOOD_BY_ID[id].name : id}</span>`).join('') || '<span class="bhp-food">—</span>'}</div>
+          <div class="bhp-plate-stat">~${p.kcal} kcal · ${p.protein}g protein · ${p.variety} nutrient types</div>
+        </div>
+        <div class="bhp-body ${showBody ? 'show' : ''}" style="background-image:${BODY_BODY_WASH}, url('${SYSTEM_VISUALS.muscle.img}')" role="img" aria-label="A person's body"></div>
+      </div>
+      <div class="bhp-factors ${showFactors ? 'show' : ''}" role="list" aria-label="Other factors that shape health">
+        ${BHP_FACTORS.map(f => `<div class="bhp-factor" role="listitem"><span class="bhp-factor-ic" aria-hidden="true">${ICONS[f.icon] || ICONS.leaf}</span>${f.label}</div>`).join('')}
+      </div>
+    </div>
+    ${atEnd ? `
+      <div class="bhp-question">${BHP_QUESTION}</div>
+      <div class="bhp-complete">
+        <span class="bhp-mc-badge" role="status" aria-live="polite">MISSION COMPLETE</span>
+        <p class="bhp-mc-sub">You can now look beyond calories, understand what a meal provides and see how food fits into a bigger picture of health.</p>
+        ${b.finished ? `<div class="bhp-finished" role="status" tabindex="-1">Mission finished · ${fmtTime(getElapsed())}</div>` : ''}
+      </div>
+      <div class="btn-block-nav bhp-nav">
+        <button class="btn btn-secondary" onclick="goTo(19)">← Back</button>
+        <button class="btn btn-secondary btn-sm" onclick="playAgain()">Restart Mission</button>
+        <button class="btn btn-lg" ${b.finished ? 'disabled' : ''} onclick="finishMission()" aria-label="Finish the mission">${b.finished ? 'Mission Complete ✓' : 'Finish Mission'}</button>
+      </div>
+    ` : `
+      <div class="btn-block-nav bhp-nav">
+        <button class="btn btn-secondary" onclick="goTo(19)">← Back</button>
+        <button class="btn btn-lg" onclick="bhpNext()">Continue →</button>
+      </div>
+    `}
+  </div>`;
+}
+function bhpNext(){ if(state.bigPicture.stage < 4) state.bigPicture.stage++; render(); }
+function finishMission(){
+  stopTimer();                        // finalise & freeze elapsed time
+  state.bigPicture.finished = true;
+  render();
+  const el = document.querySelector('.bhp-finished'); if(el) el.focus();
 }

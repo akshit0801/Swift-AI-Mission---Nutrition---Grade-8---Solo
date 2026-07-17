@@ -20,6 +20,31 @@ const ICONS = {
   bulb: `<svg viewBox="0 0 24 24"><g fill="currentColor"><circle cx="12" cy="9" r="6"/><rect x="9" y="15" width="6" height="3" rx="1"/><rect x="10" y="19" width="4" height="2" rx="1"/></g></svg>`,
 };
 
+/* ---------- Lucide icon set — used ONLY by the Plate Power Scan (Screen 12) ----------
+   Clean monochromatic outline icons from one library (lucide.dev), consistent 2px stroke,
+   colour inherited via currentColor. No emoji, clip-art or mixed styles. */
+const LUCIDE_PATHS = {
+  bolt:     `<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>`,
+  dumbbell: `<path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l-1.768 1.767a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1-2.828-2.829l2.828-2.828a2 2 0 1 1 2.829 2.828l1.767-1.768a2 2 0 1 1 2.829 2.829z"/>`,
+  shield:   `<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>`,
+  activity: `<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>`,
+  scan:     `<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>`,
+  check:    `<path d="M20 6 9 17l-5-5"/>`,
+  atom:     `<circle cx="12" cy="12" r="1"/><path d="M20.2 20.2c2.04-2.03.02-7.36-4.5-11.9-4.54-4.52-9.87-6.54-11.9-4.5-2.04 2.03-.02 7.36 4.5 11.9 4.54 4.52 9.87 6.54 11.9 4.5Z"/><path d="M15.7 15.7c4.52-4.54 6.54-9.87 4.5-11.9-2.03-2.04-7.36-.02-11.9 4.5-4.52 4.54-6.54 9.87-4.5 11.9 2.03 2.04 7.36.02 11.9-4.5Z"/>`,
+  arrow:    `<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>`,
+  wheat:    `<path d="M2 22 16 8"/><path d="M3.47 12.53 5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M7.47 8.53 9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M11.47 4.53 13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z"/><path d="M20 2h2v2a4 4 0 0 1-4 4h-2V6a4 4 0 0 1 4-4Z"/><path d="M11.47 17.47 13 19l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L5 19l1.53-1.53a3.5 3.5 0 0 1 4.94 0Z"/><path d="M15.47 13.47 17 15l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L9 15l1.53-1.53a3.5 3.5 0 0 1 4.94 0Z"/><path d="M19.47 9.47 21 11l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L13 11l1.53-1.53a3.5 3.5 0 0 1 4.94 0Z"/>`,
+  bone:     `<path d="M17 10c.7-.7 1.69 0 2.5 0a2.5 2.5 0 1 0 0-5 .5.5 0 0 1-.5-.5 2.5 2.5 0 1 0-5 0c0 .81.7 1.8 0 2.5l-7 7c-.7.7-1.69 0-2.5 0a2.5 2.5 0 0 0 0 5c.28 0 .5.22.5.5a2.5 2.5 0 1 0 5 0c0-.81-.7-1.8 0-2.5Z"/>`,
+  sprout:   `<path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>`,
+  droplet:  `<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>`,
+  pill:     `<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>`,
+  gem:      `<path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/>`,
+  plate:    `<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>`,
+};
+function lucide(name){
+  return `<svg class="lc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" `
+       + `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LUCIDE_PATHS[name] || ''}</svg>`;
+}
+
 /* ---------- Screen 2 : Calorie Guess Challenge (Appendix A1) ---------- */
 const GUESS_FOODS = [
   { id:'dosa',   name:'Masala Dosa', portion:'1 plate', kcal:390, img:'assets/Dosa.jpg' },
@@ -105,37 +130,39 @@ const REPORT = {
 /* ---------- Screens 6 & 7 : the 30 tagged foods (Appendix A3) ---------- */
 /* tags: kcal, protein(g), calcium(mg), vitD(IU), fibre(g), sodium(mg), sugar(g, ADDED sugar only — not natural sugars in fruit/dairy); groups: muscle/bone/heart/watch */
 /* portions sized as full meal-servings so the sourcing-game targets (131g protein / 1000mg Ca+800IU D / 30g fibre) are reachable within the daily calorie budget */
+/* carbs & fat (g) added for the Create My Plate live dashboard — approximate educational values;
+   existing fields are unchanged so the legacy sourcing game keeps working. */
 const FOODS = [
-  { id:'eggs',      name:'Eggs (3 boiled)',        groups:['muscle'],        kcal:234, protein:19, calcium:84,  vitD:123, fibre:0, sodium:186, sugar:0 },
-  { id:'chicken',   name:'Grilled Chicken (200g)', groups:['muscle'],        kcal:280, protein:56, calcium:20,  vitD:8,   fibre:0, sodium:110, sugar:0 },
-  { id:'paneer',    name:'Paneer (150g)',          groups:['muscle','bone'], kcal:400, protein:28, calcium:310, vitD:0,   fibre:0, sodium:27,  sugar:0 },
-  { id:'tofu',      name:'Tofu (200g)',            groups:['muscle','bone'], kcal:290, protein:36, calcium:700, vitD:0,   fibre:4, sodium:28,  sugar:0 },
-  { id:'gyogurt',   name:'Greek Yogurt (300g)',    groups:['muscle','bone'], kcal:210, protein:29, calcium:345, vitD:0,   fibre:0, sodium:98,  sugar:0 },
-  { id:'dal',       name:'Dal / Lentils (1.5 katori)', groups:['muscle'],    kcal:225, protein:15, calcium:30,  vitD:0,   fibre:12,sodium:9,   sugar:0 },
-  { id:'chickpeas', name:'Chickpeas (1.5 katori)', groups:['muscle'],        kcal:270, protein:16, calcium:75,  vitD:0,   fibre:14,sodium:11,  sugar:0 },
-  { id:'fish',      name:'Grilled Fish (150g)',    groups:['muscle','heart'],kcal:270, protein:39, calcium:30,  vitD:675, fibre:0, sodium:98,  sugar:0 },
-  { id:'milk',      name:'Milk (2 glasses)',       groups:['muscle','bone'], kcal:300, protein:16, calcium:600, vitD:200, fibre:0, sodium:210, sugar:0 },
-  { id:'peanuts',   name:'Peanuts (60g)',          groups:['muscle'],        kcal:340, protein:15, calcium:40,  vitD:0,   fibre:6, sodium:10,  sugar:0 },
-  { id:'cheese',    name:'Cheese (2 slices)',      groups:['bone'],          kcal:220, protein:14, calcium:400, vitD:0,   fibre:0, sodium:348, sugar:0 },
-  { id:'ragi',      name:'Ragi (1.5 bowl)',        groups:['bone'],          kcal:400, protein:9,  calcium:430, vitD:0,   fibre:14,sodium:6,   sugar:0 },
-  { id:'cereal',    name:'Fortified Cereal (1.5 bowl)', groups:['bone'],     kcal:285, protein:8,  calcium:375, vitD:600, fibre:6, sodium:225, sugar:12 },
-  { id:'almonds',   name:'Almonds (20 pcs)',       groups:['bone','heart'],  kcal:140, protein:6,  calcium:60,  vitD:0,   fibre:4, sodium:0,   sugar:0 },
-  { id:'sesame',    name:'Sesame Seeds (2 tbsp)',  groups:['bone'],          kcal:104, protein:3,  calcium:176, vitD:0,   fibre:2, sodium:2,   sugar:0 },
-  { id:'spinach',   name:'Spinach (1.5 cup)',      groups:['bone','heart'],  kcal:62,  protein:8,  calcium:368, vitD:0,   fibre:6, sodium:36,  sugar:0 },
-  { id:'oats',      name:'Oats (1 bowl)',          groups:['heart'],         kcal:150, protein:5,  calcium:20,  vitD:0,   fibre:5, sodium:2,   sugar:0 },
-  { id:'apple',     name:'Apple (1 large)',        groups:['heart'],         kcal:110, protein:1,  calcium:12,  vitD:0,   fibre:6, sodium:3,   sugar:0 },
-  { id:'banana',    name:'Banana (1 large)',       groups:['heart'],         kcal:120, protein:1,  calcium:8,   vitD:0,   fibre:4, sodium:2,   sugar:0 },
-  { id:'brice',     name:'Brown Rice (1 bowl)',    groups:['heart'],         kcal:215, protein:5,  calcium:20,  vitD:0,   fibre:4, sodium:10,  sugar:0 },
-  { id:'walnuts',   name:'Walnuts (8 halves)',     groups:['heart'],         kcal:110, protein:3,  calcium:12,  vitD:0,   fibre:2, sodium:1,   sugar:0 },
-  { id:'salad',     name:'Olive-Oil Salad (big bowl)', groups:['heart'],     kcal:160, protein:3,  calcium:35,  vitD:0,   fibre:8, sodium:100, sugar:3 },
-  { id:'wgroti',    name:'Whole-Grain Roti (2 pieces)', groups:['heart'],    kcal:220, protein:6,  calcium:20,  vitD:0,   fibre:6, sodium:300, sugar:0 },
-  { id:'rajma',     name:'Beans / Rajma (1.2 katori)', groups:['heart'],     kcal:210, protein:9,  calcium:60,  vitD:0,   fibre:12,sodium:9,   sugar:0 },
-  { id:'samosa',    name:'Samosa (2 pieces)',      groups:['watch'],         kcal:400, protein:6,  calcium:20,  vitD:0,   fibre:2, sodium:420, sugar:1 },
-  { id:'jalebi',    name:'Jalebi (4 pieces)',      groups:['watch'],         kcal:300, protein:2,  calcium:10,  vitD:0,   fibre:0, sodium:20,  sugar:42 },
-  { id:'chips',     name:'Chips (1 large pack)',   groups:['watch'],         kcal:260, protein:3,  calcium:15,  vitD:0,   fibre:1, sodium:280, sugar:0 },
-  { id:'wbread',    name:'White Bread (3 slices)', groups:['watch'],         kcal:240, protein:7,  calcium:60,  vitD:0,   fibre:1, sodium:460, sugar:4 },
-  { id:'sugtea',    name:'Sugary Tea (2 cups)',    groups:['watch'],         kcal:180, protein:2,  calcium:40,  vitD:0,   fibre:0, sodium:20,  sugar:20 },
-  { id:'soda',      name:'Soft Drink (500ml)',     groups:['watch'],         kcal:210, protein:0,  calcium:13,  vitD:0,   fibre:0, sodium:50,  sugar:55 },
+  { id:'eggs',      name:'Eggs (3 boiled)',        groups:['muscle'],        kcal:234, protein:19, carbs:2,  fat:16, calcium:84,  vitD:123, fibre:0, sodium:186, sugar:0 },
+  { id:'chicken',   name:'Grilled Chicken (200g)', groups:['muscle'],        kcal:280, protein:56, carbs:0,  fat:6,  calcium:20,  vitD:8,   fibre:0, sodium:110, sugar:0 },
+  { id:'paneer',    name:'Paneer (150g)',          groups:['muscle','bone'], kcal:400, protein:28, carbs:6,  fat:30, calcium:310, vitD:0,   fibre:0, sodium:27,  sugar:0 },
+  { id:'tofu',      name:'Tofu (200g)',            groups:['muscle','bone'], kcal:290, protein:36, carbs:6,  fat:16, calcium:700, vitD:0,   fibre:4, sodium:28,  sugar:0 },
+  { id:'gyogurt',   name:'Greek Yogurt (300g)',    groups:['muscle','bone'], kcal:210, protein:29, carbs:12, fat:5,  calcium:345, vitD:0,   fibre:0, sodium:98,  sugar:0 },
+  { id:'dal',       name:'Dal / Lentils (1.5 katori)', groups:['muscle'],    kcal:225, protein:15, carbs:33, fat:4,  calcium:30,  vitD:0,   fibre:12,sodium:9,   sugar:0 },
+  { id:'chickpeas', name:'Chickpeas (1.5 katori)', groups:['muscle'],        kcal:270, protein:16, carbs:45, fat:4,  calcium:75,  vitD:0,   fibre:14,sodium:11,  sugar:0 },
+  { id:'fish',      name:'Grilled Fish (150g)',    groups:['muscle','heart'],kcal:270, protein:39, carbs:0,  fat:12, calcium:30,  vitD:675, fibre:0, sodium:98,  sugar:0 },
+  { id:'milk',      name:'Milk (2 glasses)',       groups:['muscle','bone'], kcal:300, protein:16, carbs:24, fat:16, calcium:600, vitD:200, fibre:0, sodium:210, sugar:0 },
+  { id:'peanuts',   name:'Peanuts (60g)',          groups:['muscle'],        kcal:340, protein:15, carbs:10, fat:28, calcium:40,  vitD:0,   fibre:6, sodium:10,  sugar:0 },
+  { id:'cheese',    name:'Cheese (2 slices)',      groups:['bone'],          kcal:220, protein:14, carbs:2,  fat:18, calcium:400, vitD:0,   fibre:0, sodium:348, sugar:0 },
+  { id:'ragi',      name:'Ragi (1.5 bowl)',        groups:['bone'],          kcal:400, protein:9,  carbs:80, fat:4,  calcium:430, vitD:0,   fibre:14,sodium:6,   sugar:0 },
+  { id:'cereal',    name:'Fortified Cereal (1.5 bowl)', groups:['bone'],     kcal:285, protein:8,  carbs:60, fat:3,  calcium:375, vitD:600, fibre:6, sodium:225, sugar:12 },
+  { id:'almonds',   name:'Almonds (20 pcs)',       groups:['bone','heart'],  kcal:140, protein:6,  carbs:5,  fat:12, calcium:60,  vitD:0,   fibre:4, sodium:0,   sugar:0 },
+  { id:'sesame',    name:'Sesame Seeds (2 tbsp)',  groups:['bone'],          kcal:104, protein:3,  carbs:4,  fat:9,  calcium:176, vitD:0,   fibre:2, sodium:2,   sugar:0 },
+  { id:'spinach',   name:'Spinach (1.5 cup)',      groups:['bone','heart'],  kcal:62,  protein:8,  carbs:6,  fat:1,  calcium:368, vitD:0,   fibre:6, sodium:36,  sugar:0 },
+  { id:'oats',      name:'Oats (1 bowl)',          groups:['heart'],         kcal:150, protein:5,  carbs:27, fat:3,  calcium:20,  vitD:0,   fibre:5, sodium:2,   sugar:0 },
+  { id:'apple',     name:'Apple (1 large)',        groups:['heart'],         kcal:110, protein:1,  carbs:29, fat:0,  calcium:12,  vitD:0,   fibre:6, sodium:3,   sugar:0 },
+  { id:'banana',    name:'Banana (1 large)',       groups:['heart'],         kcal:120, protein:1,  carbs:31, fat:0,  calcium:8,   vitD:0,   fibre:4, sodium:2,   sugar:0 },
+  { id:'brice',     name:'Brown Rice (1 bowl)',    groups:['heart'],         kcal:215, protein:5,  carbs:45, fat:2,  calcium:20,  vitD:0,   fibre:4, sodium:10,  sugar:0 },
+  { id:'walnuts',   name:'Walnuts (8 halves)',     groups:['heart'],         kcal:110, protein:3,  carbs:2,  fat:11, calcium:12,  vitD:0,   fibre:2, sodium:1,   sugar:0 },
+  { id:'salad',     name:'Olive-Oil Salad (big bowl)', groups:['heart'],     kcal:160, protein:3,  carbs:8,  fat:13, calcium:35,  vitD:0,   fibre:8, sodium:100, sugar:3 },
+  { id:'wgroti',    name:'Whole-Grain Roti (2 pieces)', groups:['heart'],    kcal:220, protein:6,  carbs:40, fat:4,  calcium:20,  vitD:0,   fibre:6, sodium:300, sugar:0 },
+  { id:'rajma',     name:'Beans / Rajma (1.2 katori)', groups:['heart'],     kcal:210, protein:9,  carbs:38, fat:1,  calcium:60,  vitD:0,   fibre:12,sodium:9,   sugar:0 },
+  { id:'samosa',    name:'Samosa (2 pieces)',      groups:['watch'],         kcal:400, protein:6,  carbs:44, fat:22, calcium:20,  vitD:0,   fibre:2, sodium:420, sugar:1 },
+  { id:'jalebi',    name:'Jalebi (4 pieces)',      groups:['watch'],         kcal:300, protein:2,  carbs:55, fat:9,  calcium:10,  vitD:0,   fibre:0, sodium:20,  sugar:42 },
+  { id:'chips',     name:'Chips (1 large pack)',   groups:['watch'],         kcal:260, protein:3,  carbs:26, fat:17, calcium:15,  vitD:0,   fibre:1, sodium:280, sugar:0 },
+  { id:'wbread',    name:'White Bread (3 slices)', groups:['watch'],         kcal:240, protein:7,  carbs:44, fat:3,  calcium:60,  vitD:0,   fibre:1, sodium:460, sugar:4 },
+  { id:'sugtea',    name:'Sugary Tea (2 cups)',    groups:['watch'],         kcal:180, protein:2,  carbs:32, fat:4,  calcium:40,  vitD:0,   fibre:0, sodium:20,  sugar:20 },
+  { id:'soda',      name:'Soft Drink (500ml)',     groups:['watch'],         kcal:210, protein:0,  carbs:53, fat:0,  calcium:13,  vitD:0,   fibre:0, sodium:50,  sugar:55 },
 ];
 const FOOD_BY_ID = Object.fromEntries(FOODS.map(f => [f.id, f]));
 
@@ -252,3 +279,408 @@ const HEALTH_FACTS = [
   "Your heart beats about 100,000 times a day — fitness training makes every one of them easier.",
   "Osteoporosis has almost no symptoms until a fracture happens — that's why it's called a 'silent' disease.",
 ];
+
+/* ---------- Decorative meal row (Screen 15 : What Does the Body Receive?) ---------- */
+/* img uses existing assets where available; otherwise a line icon fallback (see ICONS). */
+const PLATE_MEAL = [
+  { id:'roti',   name:'Roti',       img:'assets/chapati.jpeg', icon:'leaf'   },
+  { id:'dal',    name:'Dal',        img:'assets/dal.jpg',      icon:'leaf'   },
+  { id:'paneer', name:'Paneer',     img:'assets/paneer.jpeg',  icon:'muscle' },
+  { id:'veg',    name:'Vegetables', img:null,                  icon:'leaf'   },
+  { id:'curd',   name:'Curd',       img:null,                  icon:'drop'   },
+];
+
+/* ---------- Screen 12 : Plate Power Scan (decode each food's body function) ---------- */
+/* Uses the real assets/Plate.png. Wedge geometry is measured in degrees clockwise from the
+   top of the plate image, so overlays (scan highlight, checks, connection lines, checkmarks)
+   align to the five physical sections. Foods are listed in scan order. */
+const PLATE_SCAN_FUNCTIONS = {
+  energy:  { label:'Give Energy',        short:'Energy',              icon:'bolt' },
+  build:   { label:'Build & Repair',     short:'Build & Repair',      icon:'dumbbell' },
+  protect: { label:'Protect & Regulate', short:'Protect & Regulate',  icon:'shield' },
+  digest:  { label:'Support Digestion',  short:'Digestion',           icon:'activity' },
+};
+/* Order of the compact meters in the side panel; digest is revealed only from Curd onward. */
+const PLATE_SCAN_METERS = ['energy', 'build', 'protect', 'digest'];
+/* `nutrients` lists the meter rows each food reveals (see PLATE_METER_NUTRIENTS).
+   `popup` is the compact nutrient reveal shown briefly after a food is decoded. */
+const PLATE_SCAN_FOODS = [
+  { id:'roti',   name:'Roti',       functions:['energy'],         nutrients:['carbs'],
+    feedback:'Roti provides carbohydrates that give your body energy.',
+    popup:'Roti mainly contains <b>carbohydrates</b>, which provide energy.' },
+  { id:'dal',    name:'Dal',        functions:['energy','build'], nutrients:['carbs','protein'],
+    feedback:'Dal provides carbohydrates for energy and protein for growth and repair.',
+    popup:'Dal mainly contains <b>carbohydrates and protein</b>, for energy, growth and repair.' },
+  { id:'paneer', name:'Paneer',     functions:['build'],          nutrients:['protein','calcium'],
+    feedback:'Paneer provides protein and calcium that support muscles and bones.',
+    popup:'Paneer mainly contains <b>protein and calcium</b>, which build muscles and bones.' },
+  { id:'veg',    name:'Vegetables', functions:['protect'],        nutrients:['vitmin','fibre'],
+    feedback:'Vegetables provide vitamins, minerals and fibre that protect and regulate the body.',
+    popup:'Vegetables mainly contain <b>vitamins, minerals and fibre</b>, which protect and regulate the body.' },
+  { id:'curd',   name:'Curd',       functions:['build','digest'], nutrients:['protein','calcium','probiotics'],
+    feedback:'Curd provides protein, calcium and helpful bacteria that support bones and digestion.',
+    popup:'Curd mainly contains <b>protein, calcium and probiotics</b>, which support bones and digestion.' },
+];
+
+/* ---------- Nutrient meter (right side of the Decode screens) ----------
+   A Nutrient -> Function list that accumulates as foods are decoded. Rows appear only
+   once discovered; the row order below is also the discovery order across the five foods. */
+const PLATE_METER_ORDER = ['carbs', 'protein', 'calcium', 'vitmin', 'fibre', 'probiotics'];
+const PLATE_METER_NUTRIENTS = {
+  carbs:      { name:'Carbohydrates',       fn:'Provide energy',                       icon:'wheat' },
+  protein:    { name:'Protein',             fn:'Supports growth and repair',           icon:'dumbbell' },
+  calcium:    { name:'Calcium',             fn:'Supports bones and teeth',             icon:'bone' },
+  vitmin:     { name:'Vitamins & Minerals', fn:'Protect and regulate body functions',  icon:'shield' },
+  fibre:      { name:'Fibre',               fn:'Supports digestion',                   icon:'sprout' },
+  probiotics: { name:'Probiotics',          fn:'Support gut health',                   icon:'activity' },
+};
+
+/* ---------- Dynamic nutrient visual (Nutrient Introduction state) ----------
+   Concept only, built programmatically (see ppsNutrientVisual): a semicircular arc of
+   nutrient nodes around a central plate symbol. Primary nutrients are larger and
+   interactive (tap reveals the function); supporting examples are smaller labels.
+   The Reference.png asset is design inspiration only and is never rendered. */
+const NUTRIENT_VISUAL = {
+  primary: [
+    { key:'carbs',    name:'Carbohydrates', icon:'wheat',    fn:'The body’s main source of energy.' },
+    { key:'protein',  name:'Protein',       icon:'dumbbell', fn:'Builds and repairs muscles and tissues.' },
+    { key:'fats',     name:'Fats',          icon:'droplet',  fn:'Store energy and protect organs.' },
+    { key:'vitamins', name:'Vitamins',      icon:'pill',     fn:'Protect and regulate body processes.' },
+    { key:'minerals', name:'Minerals',      icon:'gem',      fn:'Support bones, blood and nerves.' },
+    { key:'fibre',    name:'Fibre',         icon:'sprout',   fn:'Keeps digestion healthy.' },
+  ],
+  supporting: ['Calcium', 'Iron', 'Vitamin A', 'Vitamin B', 'Vitamin C', 'Zinc'],
+};
+
+/* ---------- Plate geometry (single source of truth for Screen 12 overlays) ----------
+   All values are in the shared overlay coordinate system: a 0..100 viewBox that maps 1:1
+   onto the square Plate.png (object-fit:contain). Because the plate photo is not perfectly
+   centred (more transparent margin at the bottom), the true centre is (50.1, 48.3), NOT
+   (50,50). These numbers were MEASURED from the asset's real food compartments by radial
+   colour sampling — they are not equal pie sectors.
+
+   angles are degrees CLOCKWISE FROM TOP (0 = up, 90 = right, 180 = down, 270 = left).
+   Measured dividers:  roti|dal 1°  ·  dal|paneer 73°  ·  paneer|curd 147°
+                       curd|veg 216° ·  veg|roti 287°
+
+   Edit `plateSectors` to re-tune alignment. `clipPath` is the SVG wedge used for the dim
+   scrim / highlight / completed outline; scanX/Y/W/H is the section's bounding box; and
+   labelX/labelY is the section centroid used for the name label, check mark and particle
+   origin. The plate, dividers, scan masks and labels all consume these same numbers, so
+   they stay locked together as the wrapper scales or rotates. */
+const PLATE_GEO = { cx:50.1, cy:48.3, rFood:45, rLabel:27, ringR:48.5 };
+const plateSectors = {
+  roti: {
+    centerX:50.1, centerY:48.3, radius:45, startAngle:287, endAngle:361, midAngle:324,
+    scanX:7.07, scanY:3.30, scanWidth:43.82, scanHeight:45.00,
+    labelX:34.23, labelY:26.46,
+    clipPath:'M 50.1 48.3 L 7.07 35.14 A 45 45 0 0 1 50.89 3.31 Z'
+  },
+  dal: {
+    centerX:50.1, centerY:48.3, radius:45, startAngle:1, endAngle:73, midAngle:37,
+    scanX:50.10, scanY:3.31, scanWidth:43.03, scanHeight:44.99,
+    labelX:66.35, labelY:26.74,
+    clipPath:'M 50.1 48.3 L 50.89 3.31 A 45 45 0 0 1 93.13 35.14 Z'
+  },
+  paneer: {
+    centerX:50.1, centerY:48.3, radius:45, startAngle:73, endAngle:147, midAngle:110,
+    scanX:50.10, scanY:35.14, scanWidth:45.00, scanHeight:50.90,
+    labelX:75.47, labelY:57.53,
+    clipPath:'M 50.1 48.3 L 93.13 35.14 A 45 45 0 0 1 74.61 86.04 Z'
+  },
+  veg: {
+    centerX:50.1, centerY:48.3, radius:45, startAngle:216, endAngle:287, midAngle:251.5,
+    scanX:5.10, scanY:35.14, scanWidth:45.00, scanHeight:49.56,
+    labelX:24.50, labelY:56.87,
+    clipPath:'M 50.1 48.3 L 23.65 84.71 A 45 45 0 0 1 7.07 35.14 Z'
+  },
+  curd: {
+    centerX:50.1, centerY:48.3, radius:45, startAngle:147, endAngle:216, midAngle:181.5,
+    scanX:23.65, scanY:48.30, scanWidth:50.96, scanHeight:45.00,
+    labelX:49.39, labelY:75.29,
+    clipPath:'M 50.1 48.3 L 74.61 86.04 A 45 45 0 0 1 23.65 84.71 Z'
+  },
+};
+
+/* ---------- Screen 13 : Beyond Macro vs Micro (redesigned) ----------
+   Amounts are illustrative single-serving label values, not a complete
+   profile. The unit is the teaching signal: macros are commonly measured
+   in g, micros in mg or µg. Wording stays "generally / commonly". */
+const MM_NUTRIENTS = [
+  { id:'carb',    name:'Carbohydrates', amount:'24',  unit:'g',  cat:'macro' },
+  { id:'protein', name:'Protein',       amount:'8',   unit:'g',  cat:'macro' },
+  { id:'fat',     name:'Fat',           amount:'4',   unit:'g',  cat:'macro' },
+  { id:'calcium', name:'Calcium',       amount:'120', unit:'mg', cat:'micro' },
+  { id:'iron',    name:'Iron',          amount:'3',   unit:'mg', cat:'micro' },
+  { id:'b12',     name:'Vitamin B12',   amount:'1.1', unit:'µg', cat:'micro' },
+];
+const MM_CATS = {
+  macro: { title:'Macronutrients', line:'Generally needed in larger amounts' },
+  micro: { title:'Micronutrients', line:'Generally needed in smaller amounts' },
+};
+const MM_INTERPRET = {
+  prompt: 'What does “macro” mean?',
+  options: [
+    'Macronutrients are physically larger nutrients.',
+    'Macronutrients are generally required in larger amounts.',
+    'Micronutrients are less important because smaller amounts are needed.',
+  ],
+  correct: 1,
+  feedback: '“Macro” and “micro” refer to required quantity, not physical size or importance.',
+};
+/* Response options for the fact-check state. */
+const MM_CLAIM_OPTIONS = [
+  { key:'accurate',   label:'Accurate' },
+  { key:'incomplete', label:'Incomplete' },
+  { key:'incorrect',  label:'Incorrect' },
+];
+/* Reveal notes distinguish dominant vs supporting nutrients — never "only". */
+const MM_CLAIMS = [
+  {
+    text: 'Nuts are a protein food.',
+    correct: 'incomplete',
+    reveal: [
+      { label:'Fat',      note:'dominant macronutrient' },
+      { label:'Protein',  note:'also present' },
+      { label:'Minerals', note:'also present' },
+    ],
+    feedback: 'Nuts provide protein, but fat is usually their dominant macronutrient.',
+  },
+  {
+    text: 'Curd is only a source of calcium.',
+    correct: 'incomplete',
+    reveal: [
+      { label:'Protein',            note:'macronutrient' },
+      { label:'Carbohydrates / fat', note:'macronutrients' },
+      { label:'Calcium',            note:'micronutrient' },
+    ],
+    feedback: 'Calcium is notable, but curd also provides macronutrients such as protein.',
+  },
+  {
+    text: 'Micronutrients matter less because the body needs smaller amounts.',
+    correct: 'incorrect',
+    reveal: [],
+    feedback: 'Smaller required amounts do not make micronutrients less important. Both macro and micronutrients are essential.',
+  },
+];
+const MM_TAKEAWAYS = [
+  { lead:'Macro and micro refer to quantity.',        sub:'Not physical size, and not importance.' },
+  { lead:'Smaller does not mean less important.',       sub:'Both groups are essential to the body.' },
+  { lead:'Foods rarely fit into one nutrient category.', sub:'Most carry a dominant nutrient plus supporting ones.' },
+];
+
+/* ---------- Screen : Same Calories, Different Nutrition ---------- */
+/* Both meals carry EXACTLY the same calories (kcal) on purpose — the point is that
+   nutrient profiles still differ. Nutrient values are illustrative single-serving
+   teaching numbers, NOT medical values. status: good | borderline | low | high
+   maps to colours green | yellow | red (both low and high read as red). */
+const MEAL_COMPARISON = {
+  kcal: 650,
+  guessQuestion: 'Guess which meal has more calories?',
+  guessOptions: [
+    { key:'A',    label:'Meal A' },
+    { key:'B',    label:'Meal B' },
+    { key:'same', label:'Both have the same calories' },
+  ],
+  revealTitle: 'Both meals contain 650 kcal.',
+  revealLine:  'They provide the same amount of energy — but do they nourish the body in the same way?',
+  nutrientSummary: 'Same calories. Very different nutrient profiles.',
+  legend: [
+    { status:'good',       label:'Good' },
+    { status:'borderline', label:'Borderline' },
+    { status:'bad',        label:'Low or excessive' },
+  ],
+  flip: {
+    front:    '650 kcal = 650 kcal',
+    frontSub: 'The energy is equal. Is the nutrition equal too?',
+    cta:      'Flip to reveal',
+    back:     'Calories tell us how much energy a food provides. They do not tell us how much protein, fibre, vitamins, minerals, sugar or fat the food contains.',
+    backSub:  'To understand a meal properly, look beyond calories and compare its nutrients too.',
+  },
+  transitionLine: 'Calories show the energy entering the body. Next, let us see how different nutrients use that energy to support, build and protect the body.',
+  transitionCta:  'Explore What Each Nutrient Does',
+  mealA: {
+    name: 'Meal A',
+    items: [
+      { name:'Paneer Wrap',     img:'assets/paneer.jpeg', icon:'muscle' },
+      { name:'Curd',            img:null,                 icon:'drop'   },
+      { name:'Vegetable Salad', img:null,                 icon:'leaf'   },
+    ],
+  },
+  mealB: {
+    name: 'Meal B',
+    items: [
+      { name:'Burger',          img:null, icon:'watch' },
+      { name:'Fries',           img:null, icon:'watch' },
+      { name:'Sweetened Drink', img:null, icon:'drop'  },
+    ],
+  },
+  /* revealed one at a time, top to bottom, in this order */
+  nutrients: [
+    { name:'Protein',       a:{ value:28,  unit:'g',  status:'good' },       b:{ value:14,  unit:'g',  status:'low'  } },
+    { name:'Fibre',         a:{ value:9,   unit:'g',  status:'good' },       b:{ value:3,   unit:'g',  status:'low'  } },
+    { name:'Added Sugar',   a:{ value:5,   unit:'g',  status:'good' },       b:{ value:24,  unit:'g',  status:'high' } },
+    { name:'Saturated Fat', a:{ value:7,   unit:'g',  status:'borderline' }, b:{ value:13,  unit:'g',  status:'high' } },
+    { name:'Calcium',       a:{ value:320, unit:'mg', status:'good' },       b:{ value:110, unit:'mg', status:'low'  } },
+  ],
+};
+
+/* ---------- Screen : What Does the Body Receive? ---------- */
+/* Consolidates the old Muscle/Bone/Cardiovascular content into one individual exploration.
+   `visual` reuses the existing system art (SYSTEM_VISUALS) — 'body' falls back to the full-body
+   muscular figure with a neutral wash. Each need lists MULTIPLE contributing nutrients on purpose
+   (no rigid one-nutrient-to-one-organ mapping). */
+const BODY_NEEDS = [
+  { key:'energy',   label:'Energy',              icon:'bulb',   visual:'body',
+    nutrients:['Carbohydrates','Fats','Protein'],
+    message:'Carbohydrates and fats are the main energy sources. Protein can give energy too, though its bigger jobs are growth and repair.' },
+  { key:'growth',   label:'Growth & Repair',     icon:'leaf',   visual:'body',
+    nutrients:['Protein','Carbohydrates','Vitamins & minerals'],
+    message:'Growth and repair lean on protein — but the body also needs energy and supporting micronutrients to use it well.' },
+  { key:'muscle',   label:'Muscle Support',      icon:'muscle', visual:'muscle',
+    nutrients:['Protein','Carbohydrates','Minerals'],
+    message:'Muscles need protein to repair, energy to move, and minerals to keep working.' },
+  { key:'bone',     label:'Bone Support',        icon:'bone',   visual:'bone',
+    nutrients:['Calcium','Protein','Vitamins','Minerals'],
+    message:'Bones depend on more than one nutrient. Protein, minerals and vitamins work together to support bone structure.' },
+  { key:'heart',    label:'Heart & Circulation', icon:'heart',  visual:'heart',
+    nutrients:['Healthy fats','Fibre','Minerals','Food variety'],
+    message:'The heart and circulation are shaped by several nutrients — fats, fibre, minerals and the meal’s overall variety.' },
+  { key:'everyday', label:'Everyday Functions',  icon:'pulse',  visual:'body',
+    nutrients:['Vitamins','Minerals','Protein','Fats','Carbohydrates'],
+    message:'Everyday functions like movement, focus and repair depend on many nutrients working together.' },
+];
+const BODY_EXPLORE_TARGET = 4; // needs to inspect before continuing
+
+/* ---------- Screen : Energy Needs Explorer ---------- */
+/* Activity multipliers for the educational energy estimate (config layer). */
+const ENERGY_ACTIVITY = [
+  { key:'sedentary', label:'Mostly sedentary',  desc:'little planned physical activity',   mult:1.2  , icon:'moon'  },
+  { key:'light',     label:'Lightly active',    desc:'some movement or exercise',           mult:1.375, icon:'leaf'  },
+  { key:'moderate',  label:'Moderately active', desc:'regular movement or exercise',        mult:1.55 , icon:'pulse' },
+  { key:'active',    label:'Highly active',     desc:'frequent sports or physical activity',mult:1.725, icon:'stairs'},
+];
+const ENERGY_FACTOR_CHIPS = ['Age', 'Height', 'Weight', 'Activity Level'];
+/* Three fictional same-age profiles that still differ in energy needs. */
+const ENERGY_PROFILES = [
+  { name:'Aarav', age:14, heightCm:165, weightKg:52, activity:'moderate',  note:'Moderately active' },
+  { name:'Riya',  age:14, heightCm:158, weightKg:50, activity:'sedentary', note:'Mostly sedentary' },
+  { name:'Kabir', age:14, heightCm:168, weightKg:55, activity:'active',    note:'Highly active' },
+];
+const ENERGY_DEFAULT_PROFILE = { age:14, heightCm:160, weightKg:50, activity:'moderate' };
+const ENERGY_BOUNDS = { age:[8,90], heightCm:[120,220], weightKg:[20,180] };
+const ENERGY_EXAMPLE_MEAL = { label:'Example meal', kcal:610 }; // fallback when no plate state exists yet
+
+/* ---------- Screen : Create My Plate — Free Experiment ---------- */
+const FREE_PLATE_START = ['brice', 'dal', 'spinach']; // a simple starting plate to explore from
+
+/* ---------- Screen : Create My Plate — Decision Challenge ---------- */
+/* Config-driven challenges over the SHARED plate builder. Evaluation logic lives in app.js
+   keyed by `type`; multiple valid food combinations satisfy each one. No fixed correct plate. */
+const DECISION_CHALLENGES = [
+  {
+    id:'protein', type:'protein', maxChanges:2, minDelta:5,
+    title:'Increase Protein Contribution',
+    instruction:'Increase the plate’s protein contribution by changing no more than two food items.',
+    startPlate:['brice', 'salad', 'apple'],
+    hint:'Look for foods that make the protein indicator rise.',
+    success:'Protein increased. Notice that your change may also have affected calories, fats or micronutrients.',
+    retry:'The plate changed, but its protein contribution has not increased enough yet. Check the dashboard and try another choice.',
+    reflection:{ q:'What helped you increase protein?', options:[
+      'I added or replaced a food that contributed more protein.',
+      'I only focused on lowering calories.',
+      'I removed all foods from the plate.'], correct:0 },
+  },
+  {
+    id:'variety', type:'variety', maxChanges:2,
+    title:'Improve Nutrient Variety',
+    instruction:'Improve the plate’s nutrient variety by replacing or adding up to two foods.',
+    startPlate:['brice', 'chips', 'soda'],
+    hint:'Look for a food that introduces a nutrient tag not already present on the plate.',
+    success:'The plate now offers a wider variety of nutrient contributions. Calories may have increased, decreased or stayed similar — the important change here was variety.',
+    retry:'The foods changed, but the plate has not gained much new nutrient variety yet. Try adding a food with different contributions.',
+    reflection:{ q:'What changed most in this challenge?', options:[
+      'The plate gained more types of nutrient contributions.',
+      'Every food became identical.',
+      'Only the plate colour changed.'], correct:0 },
+  },
+  {
+    id:'similar', type:'similarCal', tolerance:0.1,
+    title:'Similar Calories, Different Plate',
+    instruction:'Create a different plate with approximately similar calories but greater nutrient variety.',
+    startPlate:[],
+    refPlate:['samosa', 'soda'],
+    hint:'Reach the calorie range first, then add foods that bring new nutrient tags.',
+    success:'Both meals provide a similar amount of energy, but your plate offers a different and more varied nutritional profile.',
+    retry:'Adjust the plate so it sits in the target calorie range with greater variety.',
+    reflection:{ q:'What did the comparison show?', options:[
+      'Meals with similar calories can still provide different nutrients and variety.',
+      'Calories are the only thing that matters.',
+      'All meals are nutritionally identical.'], correct:0 },
+  },
+];
+
+/* ---------- Screen : Reflection and Mission Complete ---------- */
+const MISSION_RECAP = [
+  { label:'Food',         icon:'leaf',  line:'Most foods provide a combination of nutrients.' },
+  { label:'Nutrients',    icon:'bulb',  line:'Nutrients support energy, growth, repair and everyday functions.' },
+  { label:'Calories',     icon:'clock', line:'Calories tell us how much energy food provides.' },
+  { label:'Body',         icon:'heart', line:'One meal can support many parts of the body at once.' },
+  { label:'Plate Changes',icon:'check', line:'Adding or removing one food can change several values.' },
+  { label:'Energy Needs', icon:'pulse', line:'The same meal compares differently for different people.' },
+];
+/* Reflection questions (options in a fixed, non-obvious order — correct is not always first). */
+const REFLECT_Q1 = {
+  q:'What can a calorie number tell you about a meal — and what can it not tell you?',
+  options:[
+    { id:'every',      text:'It tells us every nutrient in the meal.',
+      fb:'Calories measure energy. They do not show protein, fats, vitamins, minerals or food variety by themselves.' },
+    { id:'correct',    text:'It tells us how much energy the meal provides, but not its complete nutrient profile or whether it suits every person’s needs.' },
+    { id:'perfect',    text:'It tells us whether the meal is perfect for everyone.',
+      fb:'People can have different energy needs, so one calorie number cannot tell us whether a meal suits everyone.' },
+    { id:'healthiest', text:'It tells us which food is always the healthiest.',
+      fb:'A calorie number does not decide whether one food is always better than another. We need to look at the complete meal.' },
+  ],
+  correct:'correct',
+  confirm:'Exactly. Calories measure energy, but they do not tell the whole nutritional story.',
+  explain:'To understand a meal, we also need to consider its nutrients, food variety, body functions and the person’s approximate energy needs.',
+};
+const REFLECT_Q2 = {
+  q:'Which statement best describes what happened when you changed this plate?',
+  options:[
+    { id:'onlycal',     text:'Only the calorie number could change.',
+      fb:'Changing a food can move protein, carbs, fats and variety too — not just calories.' },
+    { id:'onenutrient', text:'Every food changed only one nutrient.',
+      fb:'Most foods carry several nutrients, so one change can shift multiple indicators at once.' },
+    { id:'correct',     text:'Changing one food could affect calories and several nutrient indicators at the same time.' },
+    { id:'everyone',    text:'The plate became suitable for every person.',
+      fb:'No single plate automatically suits everyone — energy needs differ from person to person.' },
+  ],
+  correct:'correct',
+  confirm:'Right — one change can move several parts of the plate at once.',
+};
+const MISSION_CAPABILITIES = [
+  'Looked beyond calories',
+  'Connected food to body needs',
+  'Changed a plate with purpose',
+  'Compared different energy needs',
+];
+
+/* ---------- Screen : The Bigger Health Picture (ending) ---------- */
+const BHP_STAGES = [
+  { msg:'You can now decode what this meal provides.' },
+  { msg:'But the same meal can interact differently with different bodies and needs.' },
+  { msg:'Health develops through many connected choices and conditions over time.' },
+  { msg:'Food, body needs, activity, sleep and daily habits all interact — over time.' },
+];
+const BHP_FACTORS = [
+  { label:'Activity Level',   icon:'pulse'  },
+  { label:'Sleep',            icon:'moon'   },
+  { label:'Age & Growth',     icon:'clock'  },
+  { label:'Body Composition', icon:'stairs' },
+  { label:'Muscle Mass',      icon:'muscle' },
+  { label:'Daily Habits',     icon:'check'  },
+  { label:'Lifestyle',        icon:'leaf'   },
+  { label:'Health Context',   icon:'heart'  },
+];
+const BHP_QUESTION = 'What happens when food, body needs, activity, sleep and daily habits all interact over time?';
