@@ -333,12 +333,11 @@ const PLATE_METER_NUTRIENTS = {
    The Reference.png asset is design inspiration only and is never rendered. */
 const NUTRIENT_VISUAL = {
   primary: [
-    { key:'carbs',    name:'Carbohydrates', icon:'wheat',    fn:'The body’s main source of energy.' },
-    { key:'protein',  name:'Protein',       icon:'dumbbell', fn:'Builds and repairs muscles and tissues.' },
-    { key:'fats',     name:'Fats',          icon:'droplet',  fn:'Store energy and protect organs.' },
-    { key:'vitamins', name:'Vitamins',      icon:'pill',     fn:'Protect and regulate body processes.' },
-    { key:'minerals', name:'Minerals',      icon:'gem',      fn:'Support bones, blood and nerves.' },
-    { key:'fibre',    name:'Fibre',         icon:'sprout',   fn:'Keeps digestion healthy.' },
+    { key:'carbs',    name:'Carbohydrates', icon:'wheat',    fn:'The body’s main source of energy.',        examples:'Roti, rice, potato, banana' },
+    { key:'protein',  name:'Protein',       icon:'dumbbell', fn:'Builds and repairs muscles and tissues.',  examples:'Dal, paneer, eggs, beans' },
+    { key:'fats',     name:'Fats',          icon:'droplet',  fn:'Store energy and protect organs.',          examples:'Nuts, seeds, oil, ghee' },
+    { key:'vitamins', name:'Vitamins',      icon:'pill',     fn:'Protect and regulate body processes.',      examples:'Fruits and vegetables' },
+    { key:'minerals', name:'Minerals',      icon:'gem',      fn:'Support bones, blood and nerves.',          examples:'Spinach, milk, seeds, legumes' },
   ],
   supporting: ['Calcium', 'Iron', 'Vitamin A', 'Vitamin B', 'Vitamin C', 'Zinc'],
 };
@@ -492,6 +491,7 @@ const MEAL_COMPARISON = {
   transitionCta:  'Build Your Plate',
   mealA: {
     name: 'Meal A',
+    img: 'assets/Meal A.png',
     items: [
       { name:'Paneer Wrap',     img:'assets/paneer.jpeg', icon:'muscle' },
       { name:'Curd',            img:null,                 icon:'drop'   },
@@ -500,6 +500,7 @@ const MEAL_COMPARISON = {
   },
   mealB: {
     name: 'Meal B',
+    img: 'assets/Meal B.png',
     items: [
       { name:'Burger',          img:null, icon:'watch' },
       { name:'Fries',           img:null, icon:'watch' },
@@ -516,115 +517,68 @@ const MEAL_COMPARISON = {
   ],
 };
 
-/* ---------- Screen 16 : Energy Detective — Same Person, Different Day ---------- */
-/* Educational approximations only. No exact estimate is shown before a prediction.
-   Sleep NEVER adds/removes a fixed calorie value. */
+/* ---------- Screen 16 : Energy Detective ---------- */
+/* Two simple activities. Educational approximations only.
+   Activity A — compare two people, decide who needs more energy today.
+   Activity B — same person, two different days.
+   The varied persona pairs teach that energy needs depend on a COMBINATION of factors
+   (age, body size, activity, growth) — never gender alone. */
 const ED = {
-  // Stage 1 — Compare. Identical bodies; only the day differs.
-  compareProfiles: [
-    { id:'aarav', name:'Aarav', age:14, heightCm:160, weightKg:50, day:'No sports today', activity:'moderate' },
-    { id:'kabir', name:'Kabir', age:14, heightCm:160, weightKg:50, day:'90-minute football practice', activity:'high' },
+  personaPairs: [
+    {
+      id:'activity', factor:'Activity level',
+      a:{ id:'aarav', name:'Aarav', age:14, sex:'Male',   size:'Average build', life:'Grade 9 student', activity:'Mostly sitting · no sport today' },
+      b:{ id:'kabir', name:'Kabir', age:14, sex:'Male',   size:'Average build', life:'Grade 9 student', activity:'90 minutes of football practice' },
+      answer:'kabir',
+      explain:'Aarav and Kabir are the same age and body size, so activity is the deciding factor — Kabir moves far more today.',
+    },
+    {
+      id:'body', factor:'Body size',
+      a:{ id:'rohan',  name:'Rohan',  age:16, sex:'Male', size:'Tall, larger build (178 cm)', life:'Plays after school', activity:'Moderate activity' },
+      b:{ id:'sameer', name:'Sameer', age:16, sex:'Male', size:'Smaller build (160 cm)',      life:'Plays after school', activity:'Moderate activity' },
+      answer:'rohan',
+      explain:'Both are the same age with similar activity, so the larger body — Rohan — generally needs more energy.',
+    },
+    {
+      id:'sex-not-decider', factor:'Activity level (not gender)',
+      a:{ id:'neha',  name:'Neha',  age:15, sex:'Female', size:'Average build', life:'Trains in dance', activity:'2 hours of dance practice' },
+      b:{ id:'arjun', name:'Arjun', age:15, sex:'Male',   size:'Average build', life:'Gaming at home',  activity:'Mostly sitting all day' },
+      answer:'neha',
+      explain:'Gender alone does not decide energy needs. Neha is far more active today, so she likely needs more — activity outweighs sex here.',
+    },
+    {
+      id:'age-growth', factor:'Age & growth',
+      a:{ id:'isha',  name:'Isha',  age:15, sex:'Female', size:'Average build', life:'Growing teenager', activity:'Light daily activity' },
+      b:{ id:'sunita',name:'Sunita',age:45, sex:'Female', size:'Average build', life:'Office worker',     activity:'Light daily activity' },
+      answer:'isha',
+      explain:'With similar body size and activity, the growing teenager (Isha) generally needs more energy than the older adult.',
+    },
   ],
-  compareAnswer: { profile:'kabir', evidence:'activity' },
-  evidenceChips: [
-    { key:'age',      label:'Age' },
-    { key:'body',     label:'Body size' },
-    { key:'activity', label:'Activity' },
-    { key:'sleep',    label:'Sleep' },
-    { key:'sex',      label:'Biological sex/body composition' },
-  ],
-
-  // Stage 2 — Change one variable.
-  variableBaseline: { sleep:'8 hours of sleep', commute:'Bus commute', classes:'Mostly seated classes', workout:'No workout' },
-  // dir: 'increase' | 'similar' | 'decrease' ; reasons include exactly one correct.
-  variableCards: [
-    { id:'basketball', label:'60-minute basketball practice', dir:'increase',
-      reasons:[ {id:'move', text:'The person moves a lot more than the baseline day', ok:true},
-                {id:'sit',  text:'The person sits more than usual', ok:false},
-                {id:'same', text:'Nothing about movement changed', ok:false} ] },
-    { id:'walk5k', label:'Walked 5 km', dir:'increase',
-      reasons:[ {id:'move', text:'Extra walking adds physical activity', ok:true},
-                {id:'sit',  text:'Walking replaces movement with rest', ok:false},
-                {id:'same', text:'Walking uses no extra energy', ok:false} ] },
-    { id:'seated', label:'Mostly seated study day', dir:'decrease',
-      reasons:[ {id:'less', text:'Less movement than the baseline day', ok:true},
-                {id:'more', text:'Studying burns more than sport', ok:false},
-                {id:'same', text:'Sitting and sport use the same energy', ok:false} ] },
-    { id:'rest', label:'Rest and recovery day', dir:'decrease',
-      reasons:[ {id:'less', text:'A rest day means less physical activity', ok:true},
-                {id:'more', text:'Resting increases energy use', ok:false},
-                {id:'same', text:'Rest and training are the same', ok:false} ] },
-  ],
-  variableRounds: 3, // show this many cards, then continue
-
-  // Stage 3 — Sleep trap. Same planned day; only sleep differs.
-  sleepDays: [
-    { id:'A', label:'Day A', sleep:'8 hours of sleep', rest:'Normal classes', act:'Normal activity' },
-    { id:'B', label:'Day B', sleep:'5 hours of sleep', rest:'Same classes', act:'Same planned activity' },
-  ],
-  sleepQ2Options: [
-    { key:'hunger',   label:'Hunger and cravings',           ok:true },
-    { key:'food',     label:'Food choices',                  ok:true },
-    { key:'recovery', label:'Recovery',                      ok:true },
-    { key:'motiv',    label:'Motivation to move',            ok:true },
-    { key:'height',   label:'Height overnight',              ok:false },
-    { key:'fixedcal', label:'A guaranteed fixed calorie increase', ok:false },
-  ],
-  // Reveal indicators — signals, NOT the calorie meter.
-  sleepSignals: [
-    { key:'hunger',   label:'Hunger signal',    dir:'up',   note:'increases' },
-    { key:'craving',  label:'Craving signal',   dir:'on',   note:'activates' },
-    { key:'recovery', label:'Recovery battery', dir:'down', note:'drops' },
-    { key:'activity', label:'Planned activity', dir:'down', note:'becomes harder' },
-  ],
-
-  // Stage 4 — Same meal, different impact. Fixed needs so rings match the spec.
-  exampleMealKcal: 670,
-  mealProfiles: [
-    { id:'A', label:'Profile A', day:'Mostly sedentary day',   needKcal:1900 },
-    { id:'B', label:'Profile B', day:'Moderately active day',  needKcal:2200 },
-    { id:'C', label:'Profile C', day:'Highly active day',      needKcal:2600 },
-  ],
-  mealAnswer: 'A', // largest share of the day
-
-  // Stage 5 — Evidence board (Meera).
-  boardProfile: { name:'Meera', age:16, heightCm:158, weightKg:52,
-    facts:['Slept 5 hours','Walked to college','Sat in class for 6 hours','75 minutes of dance practice'] },
-  // zone: 'A' factors used directly | 'B' influences balance/behaviour | 'C' not enough info
-  boardCards: [
-    { id:'age',       label:'Age',                            zone:'A' },
-    { id:'body',      label:'Body size',                      zone:'A' },
-    { id:'sex',       label:'Biological sex/body composition',zone:'A' },
-    { id:'activity',  label:'Physical activity',              zone:'A' },
-    { id:'sleep',     label:'Sleep',                          zone:'B' },
-    { id:'hunger',    label:'Hunger',                         zone:'B' },
-    { id:'food',      label:'Food choices',                   zone:'B' },
-    { id:'recovery',  label:'Recovery',                       zone:'B' },
-    { id:'routine',   label:'Lifestyle routine',              zone:'B' },
-    { id:'favcolour', label:'Favourite colour',               zone:'C' },
-    { id:'shoesize',  label:'Shoe size',                      zone:'C' },
-  ],
-  boardZones: [
-    { key:'A', title:'Used directly in estimating energy needs' },
-    { key:'B', title:'Influences energy balance and behaviour' },
-    { key:'C', title:'Not enough information' },
-  ],
-  // Two strongest pieces of evidence for Meera's prediction.
-  boardEvidenceOptions: [
-    { key:'activity', label:'75 minutes of dance practice', ok:true },
-    { key:'body',     label:'Her age and body size',        ok:true },
-    { key:'colour',   label:'Her favourite colour',         ok:false },
-    { key:'seated',   label:'She sat in class',             ok:false },
-  ],
-  boardPrediction: 'higher', // dance practice + growth → higher need
-
-  stageOrder: ['compare','variable','sleep','meal','board','result'],
-  // Max raw points per bucket (normalized to /100 at result).
-  scoreWeights: { compare:20, explain:50, apply:30 },
+  dayCompare: {
+    person:'The same student, on two different days',
+    a:{ id:'A', label:'Day A', points:['Desk work and study', 'No exercise', 'Mostly sitting'] },
+    b:{ id:'B', label:'Day B', points:['Sports practice', 'Walking commute', 'More physical movement'] },
+    answer:'B',
+    factor:'Physical activity',
+    explain:'It is the same person, so body size and age are equal. Day B has far more movement, so it generally needs more energy.',
+  },
 };
 
 /* ---------- Screen : Plate Impact Lab — Free Experiment ---------- */
-const FREE_PLATE_START = ['brice', 'dal', 'spinach']; // a simple starting plate to explore from
+/* Guided-exploration starting plate: paneer present (so it can be removed in prompt 2),
+   spinach and nuts absent (so they can be added in prompts 1 and 3). */
+const FREE_PLATE_START = ['brice', 'paneer'];
+
+/* Three short guided prompts shown before the challenge unlocks. Each names the exact
+   food and action, and the nutrients to watch in the dashboard. */
+const LAB_GUIDE = [
+  { action:'add',    food:'spinach', instruction:'Add spinach to the meal, then watch the iron value in the dashboard.',
+    observe:['iron'], done:'Spinach raised iron — an important mineral — while adding very few calories.' },
+  { action:'remove', food:'paneer',  instruction:'Remove paneer from the meal. Watch which nutrient values decrease.',
+    observe:['protein','calcium','fat'], done:'Removing paneer lowered protein, calcium and fat together.' },
+  { action:'add',    food:'peanuts', instruction:'Add peanuts, then watch how fats and calories change.',
+    observe:['fat','kcal'], done:'Nuts pushed fats and calories up quickly — they are energy-dense.' },
+];
 
 /* ---------- Plate Impact Lab : Live Nutrition Impact Dashboard config ----------
    Seven tracked nutrients. Ranges are approximate SINGLE-MEAL educational reference
@@ -752,7 +706,41 @@ const DECISION_CHALLENGES = [
   },
 ];
 
-/* ---------- Screen : Reflection and Mission Complete ---------- */
+/* ---------- Screen 19 : What Did You Discover? (compact final experience) ---------- */
+/* Four compact recap cards. */
+const DISCOVER_RECAP = [
+  { icon:'leaf',  title:'Food Powers',   text:'Different foods support different body functions.' },
+  { icon:'bulb',  title:'Macro & Micro', text:'Nutrients are grouped based on how much the body requires.' },
+  { icon:'clock', title:'Calories',      text:'Calories measure energy, not the complete nutritional quality of food.' },
+  { icon:'pulse', title:'Energy Needs',  text:'Age, gender, body size, lifestyle and activity can influence energy requirements.' },
+];
+/* Short reflective questions — selectable chips, no single correct answer. */
+const DISCOVER_QUESTIONS = [
+  { id:'surprise', q:'Which idea surprised you most?',
+    options:['Foods do many jobs at once', 'Same calories ≠ same nutrition', 'Energy needs differ by person', 'Micronutrients still matter'] },
+  { id:'notice', q:'What will you notice differently about meals now?',
+    options:['The nutrient variety', 'The calorie amount', 'The portion size', 'Where the protein comes from'] },
+  { id:'energy', q:'Which factor most affects daily energy needs?',
+    options:['Physical activity', 'Body size', 'Age & growth', 'A combination of all'] },
+];
+/* Five result parameters and the possible overall titles. */
+const DISCOVER_PARAMS = [
+  { key:'nutrient',   label:'Nutrient Understanding' },
+  { key:'calorie',    label:'Calorie Awareness' },
+  { key:'meal',       label:'Meal Comparison' },
+  { key:'energy',     label:'Energy Need Awareness' },
+  { key:'confidence', label:'Food Decision Confidence' },
+];
+const DISCOVER_TITLES = [
+  { min:85, title:'Food Systems Thinker' },
+  { min:70, title:'Nutrition Investigator' },
+  { min:55, title:'Energy Detective' },
+  { min:0,  title:'Plate Decoder' },
+];
+const DISCOVER_TAKEAWAY = 'Before calling a meal “healthy”, look past the calories — check what nutrients it actually provides and who it is for.';
+const DISCOVER_HOOK = 'You decoded what food gives your body. In the next mission, you will use this knowledge to make balanced everyday choices.';
+
+/* ---------- (legacy reflection data, retained) ---------- */
 const MISSION_RECAP = [
   { label:'Food',         icon:'leaf',  line:'Most foods provide a combination of nutrients.' },
   { label:'Nutrients',    icon:'bulb',  line:'Nutrients support energy, growth, repair and everyday functions.' },
@@ -797,22 +785,3 @@ const MISSION_CAPABILITIES = [
   'Changed a plate with purpose',
   'Compared different energy needs',
 ];
-
-/* ---------- Screen : The Bigger Health Picture (ending) ---------- */
-const BHP_STAGES = [
-  { msg:'You can now decode what this meal provides.' },
-  { msg:'But the same meal can interact differently with different bodies and needs.' },
-  { msg:'Health develops through many connected choices and conditions over time.' },
-  { msg:'Food, body needs, activity, sleep and daily habits all interact — over time.' },
-];
-const BHP_FACTORS = [
-  { label:'Activity Level',   icon:'pulse'  },
-  { label:'Sleep',            icon:'moon'   },
-  { label:'Age & Growth',     icon:'clock'  },
-  { label:'Body Composition', icon:'stairs' },
-  { label:'Muscle Mass',      icon:'muscle' },
-  { label:'Daily Habits',     icon:'check'  },
-  { label:'Lifestyle',        icon:'leaf'   },
-  { label:'Health Context',   icon:'heart'  },
-];
-const BHP_QUESTION = 'What happens when food, body needs, activity, sleep and daily habits all interact over time?';

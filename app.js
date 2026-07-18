@@ -57,10 +57,11 @@ function freshState(){
     players: ['','',''],
     roles: { muscle:'', bone:'', heart:'' },
     plateScan: { phase:'arrival', idx:0, selections:[], submitted:false, done:[], animate:null, selNutrient:null },
-    macroMicro: { step:1, placed:{}, sel:null, hint:false, interpret:null, interpretDone:false, claim:0, claimAns:[null,null,null] },
+    macroMicro: { step:1, placed:{}, sel:null, locked:false, claim:0, claimAns:[null,null,null] },
     compare: { phase:'guess', guess:null, flipped:false, counted:false },
     energy: freshEnergyState(),
-    freePlate: { items:[...FREE_PLATE_START], prev:null, msg:'', lastAction:null, history:[], recentOpen:false },
+    freePlate: { items:[...FREE_PLATE_START], prev:null, msg:'', lastAction:null, history:[], recentOpen:false,
+      guide:{ step:0, done:false, doneSteps:[false, false, false] } },
     decision: {
       idx:0, phase:'edit', attempts:0, submission:null,
       hintIndex:0, hintOpen:false, reviewOpen:false,
@@ -72,8 +73,7 @@ function freshState(){
       finalPlate:null,
     },
     finalPlate: null,
-    reflect: { step:'q1', q1:null, q1Correct:false, q2:null, q2Correct:false, completed:false },
-    bigPicture: { stage:1, finished:false },
+    reflect: { step:'reflect', answers:{}, finished:false },
     guess: { index:0, value:250, phase:'guessing', log:[], totalError:0 },
     report: { openCategory:null, viewed:{muscle:false,bone:false,heart:false}, activeFinding:{muscle:null,bone:null,heart:null} },
     study: { expanded:{muscle:false,bone:false,heart:false}, viewed:{muscle:false,bone:false,heart:false}, picked:{muscle:null,bone:null,heart:null} },
@@ -94,7 +94,7 @@ const BG_MAP = {0:'gym', 1:'home', 2:'home', 3:'healthy', 4:'healthy', 5:'home',
 /* Ordered learning flow (title screen 0 excluded). Screen indices are dispatch slots, not flow order.
    Legacy parent/role/strategy screens (6,7,8,9,10) and the old temp completion (11) are out of the
    active flow. The mission ends at The Bigger Health Picture (20). */
-const FLOW = [12, 13, 2, 14, 17, 18, 16, 19, 20];
+const FLOW = [12, 13, 2, 14, 17, 18, 16, 19];
 const BG_FILES = { gym:'assets/gym theme.png', healthy:'assets/Healthy theme.png', home:'assets/home background.png' };
 let currentBgLayer = 'A';
 let currentBgKey = null;
@@ -114,13 +114,13 @@ function updateBackground(){
 function getScreenHeader(){
   switch(state.screen){
     case 12: return { label:'Plate Power Scan', title:'Plate Power Scan' };
-    case 13: return { label:'Beyond Macro vs Micro', title:'Beyond Macro vs Micro' };
+    case 13: return { label:'Decode Macro & Micro', title:'Decode Macro & Micro Nutrients' };
     case 2:  return { label:'Guess the Calorie', title:'Guess the Calorie' };
     case 14: return { label:'Same Calories?', title:'Same Calories, Different Nutrition' };
-    case 16: return { label:'Energy Detective', title:'Energy Detective: Same Person, Different Day' };
+    case 16: return { label:'Energy Detective', title:'Energy Detective' };
     case 17: return { label:'Plate Impact Lab', title:'Plate Impact Lab' };
     case 18: return { label:'Decision Challenge', title:'Plate Decision Challenge' };
-    case 19: return { label:'Reflection', title:state.reflect.completed ? 'Mission Complete' : 'What Did You Discover?' };
+    case 19: return { label:'What Did You Discover?', title:'What Did You Discover?' };
     case 20: return { label:'The Bigger Picture', title:'The Bigger Health Picture' };
     case 1:  return { step:'Step 1',  label:'Introduction',             title:'Assemble Your Team' };
     case 3:  return { step:'Step 3',  label:'The Mission',              title:'Choose Your Roles' };
@@ -223,6 +223,18 @@ function wireDropZone(el, onDrop){
     if(id) onDrop(id);
   });
 }
+/* ---------------- shared instruction component ----------------
+   One uniform, prominent instruction card used before every interaction.
+   Same card style, same placement (top of the activity), clear icon,
+   short action-based text. Never styled as secondary text. */
+const INSTRUCTION_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11.5 11 13.5 15.5 9"/><circle cx="12" cy="12" r="9"/></svg>`;
+function instructionCard(text){
+  return `<div class="instruction-card" role="note">
+    <span class="ins-ic">${INSTRUCTION_ICON}</span>
+    <p class="ins-tx">${text}</p>
+  </div>`;
+}
+
 function foodChipHtml(f){
   const primary = f.groups[0];
   const groupClass = 'tag-' + (primary === 'watch' ? 'watch' : primary === 'muscle' ? 'protein' : primary === 'bone' ? 'calcium' : 'heart');
@@ -239,13 +251,17 @@ function foodChipHtml(f){
    in screen6/screen7) — do not render or route to them. */
 /* index 15 is a retired slot ("What Does the Body Receive?" was removed); the empty
    placeholder keeps every later screen's index stable in this index-addressed table. */
-const SCREEN_RENDERERS = [screen0, screen1, screen2, screen3, screen4, screen5, screen6, screen7, screen8, screen9, screen10, screen11, screen12, screen13, screen14, () => '', screen16, screen17, screen18, screen19, screen20];
+const SCREEN_RENDERERS = [screen0, screen1, screen2, screen3, screen4, screen5, screen6, screen7, screen8, screen9, screen10, screen11, screen12, screen13, screen14, () => '', screen16, screen17, screen18, screen19];
 const SCREEN_WIRERS = { 1:wireScreen1, 2:wireScreen2, 4:wireScreen4, 6:wireScreen6, 7:wireScreen7, 8:wireScreen8, 9:wireScreen9, 12:wireScreen12, 14:wireScreen14, 16:wireScreen16, 17:wireLab, 18:wireDecision };
 
 function goTo(n){
-  const prevKey = BG_MAP[state.screen];
-  const nextKey = BG_MAP[n];
-  const isSectionBoundary = prevKey !== undefined && nextKey !== undefined && prevKey !== nextKey;
+  /* A section transition = any FORWARD step to the next screen in the learning flow.
+     Every such step shows the full-screen Loader overlay (spec: loader on every
+     section transition, not only when the background theme changes). Back-navigation
+     and non-flow jumps (title, restart) never trigger it. */
+  const prevPos = FLOW.indexOf(state.screen);
+  const nextPos = FLOW.indexOf(n);
+  const isSectionBoundary = prevPos >= 0 && nextPos === prevPos + 1;
   if(isSectionBoundary){
     playSectionTransition(n);
     return;
@@ -261,14 +277,12 @@ function goTo(n){
 }
 function playSectionTransition(n){
   const overlay = document.getElementById('ecgTransition');
-  overlay.classList.remove('open');
-  overlay.classList.add('show');
+  overlay.classList.add('show');            // fade the loader in
   setTimeout(() => {
     state.screen = n;
-    render();
-    requestAnimationFrame(() => overlay.classList.add('open'));
-    setTimeout(() => overlay.classList.remove('show'), 800);
-  }, 550);
+    render();                                // swap screens while the loader covers the view
+    setTimeout(() => overlay.classList.remove('show'), 260);  // fade the loader out
+  }, 520);
 }
 function render(){
   document.body.classList.toggle('is-title', state.screen === 0);
@@ -293,10 +307,12 @@ document.addEventListener('DOMContentLoaded', () => {
 function screen0(){
   return `
   <div class="title-screen">
-    <div class="title-badge">Grade 8 · Nutrition Mission</div>
-    <h1 class="title-main">Create My <span>Plate</span></h1>
-    <p class="title-sub">Explore how the food on a plate becomes energy and nutrition for your body.</p>
-    <button class="btn btn-lg" onclick="startGame()">${ICONS.play} Start</button>
+    <div class="title-plate">
+      <div class="title-badge">Grade 8 · Nutrition Mission</div>
+      <h1 class="title-main">Decode Your <span>Plate</span></h1>
+      <p class="title-sub">Look beyond calories to discover what the food on your plate really does for your body.</p>
+      <button class="btn btn-lg" onclick="startGame()">${ICONS.play} Start Mission</button>
+    </div>
   </div>`;
 }
 function startGame(){ startTimer(); goTo(12); }
@@ -349,10 +365,12 @@ function guessHeaderHtml(food, idx){
 }
 function screen2(){
   const g = state.guess;
+  if(g.phase === 'score') return renderGuessScore();
   const food = GUESS_FOODS[g.index];
   const revealed = g.phase === 'revealed';
   return `
   <div>
+    ${instructionCard('Drag the slider to estimate each food’s calories, then lock your guess to reveal the actual value.')}
     <div class="guess-flip ${revealed ? 'is-flipped' : ''}" id="guessFlip">
       <div class="guess-flip-inner">
         <section class="guess-face guess-front card" id="guessFront" aria-label="Calorie guess" ${revealed ? 'aria-hidden="true"' : ''}>
@@ -432,7 +450,8 @@ function nextGuessFood(){
   const g = state.guess;
   if(g.index >= GUESS_FOODS.length - 1){
     finalizeEyeScore();
-    goTo(14);
+    g.phase = 'score';         // show the final score screen before the next section
+    render();
     return;
   }
   g.index++;
@@ -443,6 +462,41 @@ function nextGuessFood(){
 function finalizeEyeScore(){
   const err = state.guess.totalError;
   state.scores.eye = err <= 400 ? 20 : err <= 800 ? 15 : err <= 1300 ? 10 : 6;
+}
+/* Final score summary — computed from the recorded guesses. */
+function guessScoreData(){
+  const log = state.guess.log;
+  let correct = 0, close = 0, accSum = 0, largest = { error:-1, name:'' };
+  log.forEach(e => {
+    const r = e.error / e.actual;
+    if(r <= 0.10) correct++;
+    else if(r <= 0.25) close++;
+    accSum += Math.max(0, 1 - r);
+    if(e.error > largest.error){ largest = { error:e.error, name:(GUESS_FOODS.find(f => f.id === e.foodId) || {}).name || '' }; }
+  });
+  const score = Math.round(100 * accSum / (log.length || 1));
+  let title, feedback;
+  if(score >= 72){ title = 'Calorie Spotter'; feedback = 'You estimated most foods accurately and noticed how portion size affects calories.'; }
+  else if(score >= 45){ title = 'Close Observer'; feedback = 'Many of your guesses were close. A small change in quantity can still change the calorie value.'; }
+  else { title = 'Keep Decoding'; feedback = 'Food appearance alone does not always reveal its calorie content.'; }
+  return { score, correct, close, largest, total:log.length, title, feedback };
+}
+function renderGuessScore(){
+  const d = guessScoreData();
+  return `
+  <div class="gs">
+    <div class="gs-card card center-col">
+      <div class="gs-badge">${d.title}</div>
+      <div class="gs-score"><b>${d.score}</b><span>/ 100</span></div>
+      <div class="gs-stats">
+        <div class="gs-stat"><b>${d.correct}<i>/ ${d.total}</i></b><span>Accurate guesses</span></div>
+        <div class="gs-stat"><b>${d.close}</b><span>Close guesses</span></div>
+        <div class="gs-stat"><b>${d.largest.error}<i>kcal</i></b><span>Largest gap${d.largest.name ? ` · ${d.largest.name}` : ''}</span></div>
+      </div>
+      <p class="gs-fb">${d.feedback}</p>
+      <button class="btn btn-lg" onclick="goTo(14)">Continue to Meal Comparison →</button>
+    </div>
+  </div>`;
 }
 
 /* ============================================================
@@ -1308,8 +1362,17 @@ function ppsPlate(st){
   }
   const fnBadges = spread ? ppsFnBadges() : '';
 
-  const nameLabel = scanning
-    ? `<div class="pps-foodname" aria-live="polite">${cur.name}</div>` : '';
+  /* Anchored name labels sit ON each food's own section (its measured centroid), so the
+     name always appears beside the correct food and moves with the plate. During scanning we
+     show the food being scanned plus every food already decoded; the centroids are spread
+     across the five sections so the labels never overlap. */
+  const tagIds = scanning ? [...new Set([...st.done, cur.id])] : [];
+  const nameLabel = tagIds.map(id => {
+    const f = PLATE_SCAN_FOODS.find(x => x.id === id);
+    const s = ppsSector(id);
+    const isCur = id === cur.id;
+    return `<div class="pps-food-tag ${isCur ? 'current' : 'done'}" style="left:${s.labelX}%;top:${s.labelY}%;"${isCur ? ' aria-live="polite"' : ''}>${f.name}</div>`;
+  }).join('');
 
   return `
   <div class="pps-plate-wrap ${st.phase}" data-phase="${st.phase}">
@@ -1436,8 +1499,12 @@ function ppsDecodeView(st){
     : `<p class="pps-panel-hint">Guess what each food powers inside your body. The nutrient list on the right builds as you decode.</p>`;
   const progress = isScan
     ? `<div class="pps-progress"><b>${st.done.length}/${PLATE_SCAN_FOODS.length}</b> foods decoded</div>` : '';
-  // DOM order = responsive stack order: question, plate, options, meter, nav
+  // DOM order = responsive stack order: instruction, question, plate, options, meter, nav
+  const intro = st.phase === 'arrival'
+    ? instructionCard('Scan each food on the plate and select the body jobs it powers, then check your guess.')
+    : '';
   return `
+  ${intro}
   <div class="pps pps-decode" data-phase="${st.phase}">
     <div class="pps-d-question">${question}</div>
     <div class="pps-d-plate">${ppsPlate(st)}${progress}</div>
@@ -1474,82 +1541,71 @@ function ppsOptionsBlock(st){
     </div>`;
 }
 
-/* Overlap — "One Plate. Many Powers." (unchanged layout: plate + arrows + function meters). */
+/* Overlap — "One Plate. Many Powers." The whole plate sits centred; each food carries an
+   anchored label (name + its body function) connected to the correct section by a leader
+   line, with the labels distributed evenly around the plate. Summary sits below. */
 function ppsOverlapView(st){
+  const scale = 0.66, off = 17;              // plate photo occupies the central 66% of the stage
+  const R = 45;                              // label ring radius (container coords, centre 50,50)
+  const MID = { roti:324, dal:37, paneer:110, veg:251.5, curd:181.5 };  // section mid-angles (cw from top)
+  const rad = d => d * Math.PI / 180;
+  const items = PLATE_SCAN_FOODS.map(f => {
+    const s = ppsSector(f.id);
+    const a = rad(MID[f.id]);
+    return {
+      name: f.name,
+      fns: f.functions.map(fn => PLATE_SCAN_FUNCTIONS[fn].short).join(' · '),
+      fcx: off + scale * s.labelX, fcy: off + scale * s.labelY,   // food centroid → stage coords
+      lx: 50 + R * Math.sin(a),   ly: 50 - R * Math.cos(a),        // label anchor on the ring
+    };
+  });
+  const lines = items.map(it =>
+    `<line class="ppo-lead" x1="${it.fcx.toFixed(1)}" y1="${it.fcy.toFixed(1)}" x2="${it.lx.toFixed(1)}" y2="${it.ly.toFixed(1)}"/>
+     <circle class="ppo-dot" cx="${it.fcx.toFixed(1)}" cy="${it.fcy.toFixed(1)}" r="1.3"/>`).join('');
+  const labels = items.map((it, i) =>
+    `<div class="ppo-label" style="left:${it.lx.toFixed(1)}%;top:${it.ly.toFixed(1)}%;--d:${180 + i * 90}ms">
+      <b>${it.name}</b><span>${it.fns}</span>
+    </div>`).join('');
   return `
-  <div class="pps pps-grid" data-phase="overlap">
+  <div class="pps ppo" data-phase="overlap">
     <div class="pps-area-head"><h2 class="pc-title pps-head-title">One Plate. Many Powers.</h2></div>
-    <div class="pps-area-plate">${ppsPlate(st)}</div>
-    <div class="pps-area-panel">
-      ${ppsMeters(st)}
-      <div class="pps-panel-main">
-        <p class="pps-overlap-copy">Different foods support different body functions.</p>
-        <p class="pps-overlap-copy">Some of their functions overlap, which is why every food group plays an important role.</p>
-      </div>
+    <div class="ppo-stage">
+      <img class="ppo-plate" src="assets/Plate.png" alt="A balanced meal: roti, dal, paneer, vegetables and curd">
+      <svg class="ppo-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${lines}</svg>
+      ${labels}
     </div>
-    <div class="pps-area-nav">${ppsNav(st)}</div>
+    <p class="ppo-summary">One plate can support energy, growth, repair, digestion and protection because different foods provide different nutrients.</p>
+    <div class="ppo-nav">${ppsNav(st)}</div>
   </div>`;
 }
 
-/* Nutrient introduction — a separate, cleared state: no plate, arrows or meters. */
+/* Nutrient introduction — a separate, cleared state: well-spaced nutrient cards, each with
+   its job and real food-source examples. No overlapping nodes. */
 function ppsNutrientView(st){
   return `
   <div class="pps pps-nutrient" data-phase="nutrient">
     <div class="pps-n-head"><h2 class="pc-title pps-head-title">What gives food these powers?</h2></div>
     <div class="pps-n-visual">${ppsNutrientVisual(st)}</div>
     <div class="pps-n-copy">
-      <p class="pps-overlap-copy"><b class="pps-nutrient-lead">Nutrients.</b> Foods contain different nutrients, and each nutrient performs a specific job inside the body.</p>
-      <p class="pps-nfn" id="ppsNFn">${st.selNutrient ? ppsNFnHtml(st.selNutrient) : 'Tap a nutrient to see the job it does.'}</p>
+      <p class="pps-transition-line">Nutrients are grouped by how much the body needs. Let us decode macros and micros.</p>
     </div>
     <div class="pps-n-nav">${ppsNav(st)}</div>
   </div>`;
 }
-function ppsNFnHtml(key){
-  const p = NUTRIENT_VISUAL.primary.find(x => x.key === key);
-  return p ? `<b>${p.name}</b> — ${p.fn}` : '';
-}
 
-/* Dynamic nutrient visual — semicircular arc of nutrient nodes around a plate symbol.
-   Built programmatically; the Reference.png asset is never rendered. */
+/* Nutrient cards — one per nutrient type, generously spaced, each showing the job it does
+   and example foods that are rich in it. */
 function ppsNutrientVisual(st){
-  // Wide, shallow elliptical arc so the nodes spread across the screen.
-  const VB = 36;                       // viewBox height (flat, wide)
-  const cx = 50, cy = 30;
-  const RpX = 30, RpY = 20;            // primary: inner arc (larger nodes, near the plate)
-  const RsX = 46, RsY = 25;            // supporting: outer arc (wider spread)
-  const P = NUTRIENT_VISUAL.primary, S = NUTRIENT_VISUAL.supporting;
-  const pAng = i => 154 - i * 25.6;    // 6 primary across the arc
-  const sAng = i => 164 - i * 29.6;    // 6 supporting, wider
-  const pos = (a, Rx, Ry) => [cx + Rx * Math.cos(a * Math.PI / 180), cy - Ry * Math.sin(a * Math.PI / 180)];
-  const topPct = y => (y / VB * 100).toFixed(2);
-
-  const conns = P.map((p, i) => {
-    const [x, y] = pos(pAng(i), RpX, RpY);
-    const mx = (cx + x) / 2, my = (cy + y) / 2 - 3;
-    return `<path class="pps-nv-conn" data-key="${p.key}" style="--d:${300 + i * 90}ms"
-      d="M ${cx} ${cy} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}"/>`;
-  }).join('');
-
-  const primNodes = P.map((p, i) => {
-    const [x, y] = pos(pAng(i), RpX, RpY);
-    return `<button class="pps-nv-node primary" data-key="${p.key}"
-      style="left:${x.toFixed(2)}%;top:${topPct(y)}%;--d:${420 + i * 90}ms;--fd:${1000 + i * 130}ms"
-      onclick="ppsSelectNutrient('${p.key}')" aria-label="${p.name}">
-      <span class="pps-nv-inner"><span class="pps-nv-ic">${lucide(p.icon)}</span><span class="pps-nv-lbl">${p.name}</span></span>
-    </button>`;
-  }).join('');
-
-  return `
-  <div class="pps-nv ${st.selNutrient ? 'has-sel' : ''}">
-    <svg class="pps-nv-lines" viewBox="0 0 100 ${VB}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-      ${conns}
-      <g class="pps-nv-plate" transform="translate(${cx} ${cy})">
-        <ellipse class="pps-nv-plate-shadow" cx="0" cy="3.4" rx="13" ry="3"/>
-        <ellipse class="pps-nv-plate-rim" cx="0" cy="0" rx="13" ry="5.4"/>
-        <ellipse class="pps-nv-plate-well" cx="0" cy="-0.6" rx="8" ry="3.2"/>
-      </g>
-    </svg>
-    ${primNodes}
+  return `<div class="pps-ncards">
+    ${NUTRIENT_VISUAL.primary.map((p, i) => `
+      <div class="pps-ncard" style="--d:${120 + i * 80}ms">
+        <span class="pps-ncard-ic">${lucide(p.icon)}</span>
+        <div class="pps-ncard-body">
+          <b class="pps-ncard-name">${p.name}</b>
+          <span class="pps-ncard-fn">${p.fn}</span>
+          <span class="pps-ncard-ex"><em>Found in:</em> ${p.examples}</span>
+        </div>
+      </div>`).join('')}
   </div>`;
 }
 
@@ -1615,23 +1671,8 @@ function ppsNext(){
 }
 function ppsToNutrient(){
   state.plateScan.phase = 'nutrient';
-  state.plateScan.selNutrient = null;
   state.plateScan.animate = { type:'nutrient' };
   render();
-}
-/* Select a primary nutrient in the dynamic visual. Updates the DOM directly so the
-   one-time entry animation is not restarted on each selection. */
-function ppsSelectNutrient(key){
-  const st = state.plateScan;
-  if(st.phase !== 'nutrient') return;
-  st.selNutrient = key;
-  const wrap = document.querySelector('.pps-nv');
-  if(!wrap) return;
-  wrap.classList.add('has-sel');
-  $all('.pps-nv-node.primary', wrap).forEach(n => n.classList.toggle('selected', n.dataset.key === key));
-  $all('.pps-nv-conn', wrap).forEach(c => c.classList.toggle('active', c.getAttribute('data-key') === key));
-  const el = document.getElementById('ppsNFn');
-  if(el) el.innerHTML = ppsNFnHtml(key);
 }
 function ppsDecode(){ goTo(13); }
 
@@ -1693,10 +1734,9 @@ function ppsLaunchParticles(foodId){
    ============================================================ */
 function mm(){ return state.macroMicro; }
 const MM_STEPS = [
-  { n:1, kicker:'Decode' },
-  { n:2, kicker:'Interpret' },
-  { n:3, kicker:'Fact-check' },
-  { n:4, kicker:'Takeaway' },
+  { n:1, kicker:'Classify' },
+  { n:2, kicker:'Fact-check' },
+  { n:3, kicker:'Takeaway' },
 ];
 function mmShell(step, heading, prompt, body, nav){
   const meta = MM_STEPS[step-1];
@@ -1705,7 +1745,7 @@ function mmShell(step, heading, prompt, body, nav){
   return `
   <div class="mmx">
     <div class="mmx-head">
-      <div class="mmx-kicker"><span>${meta.kicker}</span><span class="mmx-count">${String(step).padStart(2,'0')} / 04</span></div>
+      <div class="mmx-kicker"><span>${meta.kicker}</span><span class="mmx-count">${String(step).padStart(2,'0')} / ${String(MM_STEPS.length).padStart(2,'0')}</span></div>
       <h2 class="mmx-title">${heading}</h2>
       ${prompt ? `<p class="mmx-prompt">${prompt}</p>` : ''}
       <div class="mmx-rail">${rail}</div>
@@ -1717,156 +1757,163 @@ function mmShell(step, heading, prompt, body, nav){
 
 function screen13(){
   switch(mm().step){
-    case 2:  return mm13Interpret();
-    case 3:  return mm13Claims();
-    case 4:  return mm13Takeaway();
+    case 2:  return mm13Claims();
+    case 3:  return mm13Takeaway();
     default: return mm13Decode();
   }
 }
 
-/* ---- State 1 : Decode the Nutrition Profile ---- */
+/* ---- State 1 : Classify Macro & Micronutrients (drag-and-drop, lock-then-check) ----
+   Students drag every nutrient tile into either destination card. Drops into either
+   card are always accepted (never bounced). Nothing is evaluated until "Lock My Answer",
+   which is enabled only once all tiles are placed. */
 function mm13Decode(){
   const s = mm();
-  const done = MM_NUTRIENTS.every(n => s.placed[n.id]);
-  const remaining = MM_NUTRIENTS.filter(n => !s.placed[n.id]);
+  const total = MM_NUTRIENTS.length;
+  const allPlaced = MM_NUTRIENTS.every(n => s.placed[n.id]);
+  const correctCount = MM_NUTRIENTS.filter(n => s.placed[n.id] === n.cat).length;
+  const pct = Math.round(correctCount / total * 100);
 
-  const nrow = (n) => `
-    <button class="nrow ${s.sel === n.id ? 'sel' : ''}" draggable="true"
-      ondragstart="mmDragStart(event,'${n.id}')" ondragend="mmDragEnd()"
-      onclick="mmPick('${n.id}')">
-      <span class="nrow-name">${n.name}</span>
-      <span class="nrow-amt">${n.amount}<em class="unit">${n.unit}</em></span>
+  const unplaced = MM_NUTRIENTS.filter(n => !s.placed[n.id]);
+  const tile = (n) => `
+    <button class="mm-tile ${s.sel === n.id ? 'sel' : ''}" draggable="true"
+      ondragstart="mmDragStart(event,'${n.id}')" onclick="mmTapTile('${n.id}')">
+      <span class="mm-tile-name">${n.name}</span>
+      <span class="mm-tile-amt">${n.amount}<em>${n.unit}</em></span>
     </button>`;
 
-  const label = `
-    <div class="nlabel ${done ? 'is-done' : ''}">
-      <div class="nlabel-top">
-        <span class="nlabel-title">Nutrition Profile</span>
-        <span class="nlabel-serv">per serving</span>
-      </div>
-      <div class="nlabel-rule"></div>
-      <div class="nlabel-rows">
-        ${remaining.length
-          ? remaining.map(nrow).join('')
-          : `<div class="nlabel-empty">${lucide('check')} All nutrients sorted</div>`}
+  const source = `
+    <div class="mm-source ${s.locked ? 'is-empty' : ''}">
+      <div class="mm-source-h">Nutrient tiles${s.sel ? ' · tap a card to place' : ''}</div>
+      <div class="mm-source-tiles">
+        ${unplaced.length ? unplaced.map(tile).join('')
+          : `<span class="mm-source-empty">${lucide('check')} All tiles placed</span>`}
       </div>
     </div>`;
 
   const bin = (key) => {
     const c = MM_CATS[key];
-    const chips = MM_NUTRIENTS.filter(n => s.placed[n.id] === key).map(n => `
-      <span class="mchip">
+    const chips = MM_NUTRIENTS.filter(n => s.placed[n.id] === key).map(n => {
+      const ok = n.cat === key;
+      const cls = s.locked ? (ok ? 'ok' : 'bad') : '';
+      const mark = s.locked
+        ? (ok ? `<span class="mm-chip-mark ok">${lucide('check')}</span>` : `<span class="mm-chip-mark bad">✕</span>`)
+        : '';
+      const drag = s.locked ? '' : `draggable="true" ondragstart="mmDragStart(event,'${n.id}')"`;
+      return `<span class="mchip ${cls}" ${drag}>
         <span class="mchip-name">${n.name}</span>
-        <span class="mchip-amt">${n.amount}<em class="unit">${n.unit}</em></span>
-      </span>`).join('');
+        <span class="mchip-amt">${n.amount}<em class="unit">${n.unit}</em></span>${mark}</span>`;
+    }).join('');
     return `
-    <div class="mmbin ${key} ${s.sel ? 'armed' : ''}"
+    <div class="mmbin ${key} ${s.sel && !s.locked ? 'armed' : ''}"
       ondragover="event.preventDefault()" ondrop="mmDropDrag(event,'${key}')"
-      onclick="mmDrop('${key}')" aria-label="${c.title}">
+      onclick="mmTapBin('${key}')" aria-label="${c.title}">
       <div class="mmbin-head"><h3>${c.title}</h3><p>${c.line}</p></div>
-      <div class="mmbin-slot">${chips || `<span class="mmbin-hint">Drop or tap a nutrient here</span>`}</div>
+      <div class="mmbin-slot">${chips || `<span class="mmbin-hint">Drag nutrients here</span>`}</div>
     </div>`;
   };
 
-  const feedback = done
-    ? `<div class="mm-banner good">${lucide('check')}<span><b>Macro and micro describe the amount the body needs, not the importance of the nutrient.</b> Notice the units — macros in <em>g</em>, micros in <em>mg</em> and <em>µg</em>.</span></div>`
-    : (s.hint
-        ? `<div class="mm-note warn">Check the unit in which the nutrient is measured.</div>`
-        : `<div class="mm-note">Select a nutrient, then choose its group.</div>`);
+  const classify = `${source}<div class="mmbins mmbins-row">${bin('macro')}${bin('micro')}</div>`;
 
-  const body = `
-    <div class="mm-decode ${done ? 'mm-complete' : ''}">
-      ${label}
-      <div class="mmbins">${bin('macro')}${bin('micro')}</div>
+  const result = s.locked ? `
+    <div class="mm-result">
+      <div class="mm-score">
+        <span class="mm-score-num">${correctCount}<i>/ ${total}</i></span>
+        <span class="mm-score-lbl">correct · ${pct}% accuracy</span>
+      </div>
+      ${mmExplain()}
+    </div>` : '';
+
+  const body = s.locked
+    ? `<div class="mm-classify locked">${classify}${result}</div>`
+    : `${instructionCard('Drag each nutrient into <b>Macronutrients</b> or <b>Micronutrients</b>. Place all six tiles, then lock your answer to check.')}
+       <div class="mm-classify">${classify}</div>`;
+
+  const nav = s.locked
+    ? `<button class="btn btn-secondary" onclick="mmResetDecode()">Try Again</button>
+       <button class="btn btn-lg" onclick="mmGo(2)">Continue ${lucide('arrow')}</button>`
+    : `<button class="btn btn-secondary" onclick="goTo(12)">← Back</button>
+       <button class="btn btn-lg" ${allPlaced ? '' : 'disabled'} onclick="mmLock()">Lock My Answer</button>`;
+
+  return mmShell(1, s.locked ? 'Your Classification' : 'Sort Macro & Micronutrients', '', body, nav);
+}
+
+/* Explanation shown only after the answer is locked. */
+function mmExplain(){
+  return `
+  <div class="mm-explain">
+    <div class="mm-ex-cols">
+      <div class="mm-ex-col macro">
+        <h4>Macronutrients</h4>
+        <ul>
+          <li>Needed by the body in larger quantities</li>
+          <li>Support energy, growth and body structure</li>
+          <li>Carbohydrates, protein and fats</li>
+        </ul>
+      </div>
+      <div class="mm-ex-col micro">
+        <h4>Micronutrients</h4>
+        <ul>
+          <li>Needed by the body in smaller quantities</li>
+          <li>Help regulate body processes and health</li>
+          <li>Vitamins and minerals</li>
+        </ul>
+      </div>
     </div>
-    ${feedback}`;
-
-  const nav = `
-    <button class="btn btn-secondary" onclick="goTo(12)">← Back</button>
-    <button class="btn btn-lg" ${done ? '' : 'disabled'} onclick="mmGo(2)">Continue ${lucide('arrow')}</button>`;
-
-  return mmShell(1, 'Decode the Nutrition Profile',
-    'Look at the units. What pattern separates macro and micronutrients?', body, nav);
+    <div class="mm-rule">${lucide('check')} Macro and micro describe the <b>quantity</b> the body needs — not the importance of the nutrient.</div>
+    <div class="mm-scale" aria-hidden="true">
+      <span class="mm-scale-end macro"><b>Macro</b><small>Larger quantity needed</small></span>
+      <span class="mm-scale-bar"></span>
+      <span class="mm-scale-end micro"><b>Micro</b><small>Smaller quantity needed</small></span>
+    </div>
+  </div>`;
 }
 
 let mmDragId = null;
 function mmDragStart(ev, id){
-  if(mm().placed[id]){ ev.preventDefault(); return; }
+  if(mm().locked){ ev.preventDefault(); return; }
   mmDragId = id;
-  mm().sel = id;
   if(ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
-  render();
 }
-function mmDragEnd(){ mmDragId = null; }
 function mmDropDrag(ev, cat){
   ev.preventDefault();
-  if(mmDragId){ mm().sel = mmDragId; mmDragId = null; }
-  mmDrop(cat);
+  if(mm().locked) return;
+  const id = mmDragId || mm().sel;
+  mmDragId = null;
+  if(id) mmPlace(id, cat);
 }
-function mmPick(id){
+function mmTapTile(id){
+  if(mm().locked) return;
   const s = mm();
-  if(s.placed[id]) return;
   s.sel = (s.sel === id) ? null : id;
-  s.hint = false;
   render();
 }
-function mmDrop(cat){
+function mmTapBin(cat){
+  if(mm().locked) return;
   const s = mm();
-  const id = s.sel;
-  if(!id) return;
-  const n = MM_NUTRIENTS.find(x => x.id === id);
-  if(n.cat === cat){
-    s.placed[id] = cat;
-    s.sel = null;
-    s.hint = false;
-  } else {
-    s.hint = true;
-  }
+  if(s.sel) mmPlace(s.sel, cat);
+}
+/* Place a tile into a card regardless of correctness — never rejected or bounced. */
+function mmPlace(id, cat){
+  const s = mm();
+  s.placed[id] = cat;
+  s.sel = null;
+  render();
+}
+function mmLock(){
+  const s = mm();
+  if(!MM_NUTRIENTS.every(n => s.placed[n.id])) return;
+  s.locked = true;
+  render();
+}
+function mmResetDecode(){
+  const s = mm();
+  s.placed = {}; s.sel = null; s.locked = false;
   render();
 }
 function mmGo(step){ mm().step = step; render(); }
 
-/* ---- State 2 : Interpret the Pattern ---- */
-function mm13Interpret(){
-  const s = mm();
-  const Q = MM_INTERPRET;
-  const opts = Q.options.map((o, i) => {
-    let cls = 'mmopt';
-    if(i === Q.correct && (s.interpretDone || s.interpret === i)) cls += ' correct';
-    else if(s.interpret === i) cls += ' wrong';
-    const locked = s.interpretDone ? 'disabled' : '';
-    const mark = (s.interpretDone && i === Q.correct) ? lucide('check')
-      : (s.interpret === i && i !== Q.correct ? '<span class="mmopt-x">✕</span>' : '');
-    return `
-    <button class="${cls}" ${locked} onclick="mmInterpret(${i})">
-      <span class="mmopt-key">${String.fromCharCode(65+i)}</span>
-      <span class="mmopt-text">${o}</span>
-      <span class="mmopt-mark">${mark}</span>
-    </button>`;
-  }).join('');
-
-  const feedback = s.interpretDone
-    ? `<div class="mm-banner good">${lucide('check')}<span>${Q.feedback}</span></div>`
-    : (s.interpret !== null && s.interpret !== Q.correct
-        ? `<div class="mm-note warn">Not quite — reconsider what the prefix describes.</div>`
-        : '');
-
-  const body = `<div class="mmopts">${opts}</div>${feedback}`;
-  const nav = `
-    <button class="btn btn-secondary" onclick="mmGo(1)">← Back</button>
-    <button class="btn btn-lg" ${s.interpretDone ? '' : 'disabled'} onclick="mmGo(3)">Continue ${lucide('arrow')}</button>`;
-
-  return mmShell(2, Q.prompt, '', body, nav);
-}
-function mmInterpret(i){
-  const s = mm();
-  if(s.interpretDone) return;
-  s.interpret = i;
-  if(i === MM_INTERPRET.correct) s.interpretDone = true;
-  render();
-}
-
-/* ---- State 3 : Spot the Misleading Claim ---- */
+/* ---- State 2 : Spot the Misleading Claim (unchanged interaction) ---- */
 function mm13Claims(){
   const s = mm();
   const i = s.claim;
@@ -1905,10 +1952,10 @@ function mm13Claims(){
     </div>`;
 
   const nav = `
-    <button class="btn btn-secondary" onclick="mmGo(2)">← Back</button>
+    <button class="btn btn-secondary" onclick="mmGo(1)">← Back</button>
     <button class="btn btn-lg" ${answered ? '' : 'disabled'} onclick="mmClaimNext()">${isLast ? 'See the takeaway' : 'Continue'} ${lucide('arrow')}</button>`;
 
-  return mmShell(3, 'Spot the Misleading Claim',
+  return mmShell(2, 'Spot the Misleading Claim',
     'Nutrition statements may be incorrect or simply incomplete.', body, nav);
 }
 function mmClaim(key){
@@ -1920,7 +1967,7 @@ function mmClaim(key){
 function mmClaimNext(){
   const s = mm();
   if(s.claim < MM_CLAIMS.length - 1){ s.claim++; render(); }
-  else mmGo(4);
+  else mmGo(3);
 }
 
 /* ---- State 4 : Final Takeaway ---- */
@@ -1934,14 +1981,14 @@ function mm13Takeaway(){
   const body = `
     <div class="mm-final">
       ${points}
-      <p class="mm-transition">Next, put a number on it — estimate the energy that foods actually provide.</p>
+      <p class="mm-transition">Nutrients explain what food provides. Calories explain how much energy it provides.</p>
     </div>`;
 
   const nav = `
-    <button class="btn btn-secondary" onclick="mmGo(3)">← Back</button>
+    <button class="btn btn-secondary" onclick="mmGo(2)">← Back</button>
     <button class="btn btn-lg" onclick="goTo(2)">Continue to Guess the Calorie ${lucide('arrow')}</button>`;
 
-  return mmShell(4, 'The Nutrient Profile Matters', '', body, nav);
+  return mmShell(3, 'The Nutrient Profile Matters', '', body, nav);
 }
 
 /* ============================================================
@@ -1964,11 +2011,7 @@ function scnMealCard(meal, mode){
     : `<span class="scn-cal"><span>Calories</span><b>${kcal} kcal</b></span>`;
   return `
   <div class="scn-meal">
-    <div class="scn-plate" aria-hidden="true">
-      <div class="scn-plate-foods">
-        ${meal.items.map(it => `<span class="scn-food-badge">${it.img ? `<img src="${it.img}" alt="">` : (ICONS[it.icon] || ICONS.leaf)}</span>`).join('')}
-      </div>
-    </div>
+    <div class="scn-photo"><img src="${encodeURI(meal.img)}" alt="${escapeHtml(meal.name)}"></div>
     <h4 class="scn-meal-name">${meal.name}</h4>
     <div class="scn-food-list">${meal.items.map(it => `<span>${it.name}</span>`).join(' · ')}</div>
     ${cal}
@@ -2039,9 +2082,19 @@ function screen14(){
       </div>
     </div>`;
 
+  const instruction = phase === 'guess'
+    ? instructionCard('Look at both meals and select which one you think has more calories.')
+    : phase === 'compare'
+      ? instructionCard('Compare the two nutrient profiles side by side. Use the colour key to see where each meal is strong or lacking.')
+      : '';
+  // Meal photos appear only while guessing / revealing calories — never on the comparison screen.
+  const meals = phase !== 'compare'
+    ? `<div class="scn-meals">${scnMealCard(M.mealA, mode)}${scnMealCard(M.mealB, mode)}</div>`
+    : '';
   return `
   <div class="same-cal">
-    <div class="scn-meals">${scnMealCard(M.mealA, mode)}${scnMealCard(M.mealB, mode)}</div>
+    ${instruction}
+    ${meals}
     ${phase === 'guess' ? guessBlock : phase === 'reveal' ? revealBlock : compareBlock}
     <div class="btn-block-nav">
       <button class="btn btn-secondary" onclick="goTo(2)">← Back</button>
@@ -2090,447 +2143,143 @@ function wireScreen14(){
   setTimeout(() => els.forEach(el => el.textContent = target + ' kcal'), dur + 150);
 }
 
-/* Neutral full-body wash — retained for the ending screen (SCREEN 20). */
-const BODY_BODY_WASH = 'linear-gradient(160deg, rgba(46,139,127,.52), rgba(11,61,58,.74))';
-
 /* ============================================================
    SCREEN 16 — Energy Detective: Same Person, Different Day
    ============================================================ */
 function freshEnergyState(){
   return {
-    stage: 'compare',
-    score: { compare:0, explain:0, apply:0 },
-    compare:  { profile:null, evidence:null, locked:false, tries:0 },
-    variable: { cardIdx:0, prediction:null, reason:null, locked:false, tries:0, done:0 },
-    sleep:    { q1:null, q2:[], locked:false, tries:0 },
-    meal:     { dropped:null, locked:false, tries:0 },
-    board:    { zones:{}, prediction:null, evidence:[], locked:false, tries:0 },
+    activity: 'A',          // 'A' = compare two people · 'B' = same person, different day
+    round: 0,               // index into ED.personaPairs
+    pick: null, locked: false,
+    correct: 0, answered: 0,
+    dayPick: null, dayLocked: false,
   };
-}
-function currentMealKcal(){
-  if(state.finalPlate && state.finalPlate.ids && state.finalPlate.ids.length){
-    return { label:'Your plate', kcal: state.finalPlate.kcal };
-  }
-  const plate = (state.parent && state.parent.plate) || [];
-  if(plate.length){ return { label:'Your plate', kcal: Math.round(sumFoodTags(plate, ['kcal']).kcal) }; }
-  return { label:'Example meal', kcal: ED.exampleMealKcal };
 }
 
 /* ---- shared helpers ---- */
-function energyGoStage(stage){ state.energy.stage = stage; render(); }
-function energyAddScore(bucket, pts){ state.energy.score[bucket] = Math.min(state.energy.score[bucket] + pts, ED.scoreWeights[bucket]); }
-function energyFeedback(kind, msg){
-  return `<div class="ed-feedback ed-${kind}">${msg}</div>`;
-}
-function edNav(backStage, nextStage, nextEnabled, nextLabel){
-  const back = backStage
-    ? `<button class="btn btn-secondary" onclick="energyGoStage('${backStage}')">← Back</button>`
-    : `<button class="btn btn-secondary" onclick="goTo(18)">← Back</button>`;
-  return `<div class="btn-block-nav">${back}
-    <button class="btn btn-lg" ${nextEnabled ? '' : 'disabled'} onclick="${nextStage.startsWith('goTo') ? nextStage : `energyGoStage('${nextStage}')`}">${nextLabel}</button></div>`;
+function energyFeedback(kind, msg){ return `<div class="ed-feedback ed-${kind}">${msg}</div>`; }
+/* Overall Energy-Need Awareness (0..100) — feeds the final result in Section 7. */
+function energyAwareness(){
+  const e = state.energy;
+  return e.answered ? Math.round(100 * e.correct / e.answered) : 0;
 }
 
 function screen16(){
-  const s = state.energy.stage;
-  const body =
-    s === 'compare'  ? edCompare()  :
-    s === 'variable' ? edVariable() :
-    s === 'sleep'    ? edSleep()    :
-    s === 'meal'     ? edMeal()     :
-    s === 'board'    ? edBoard()    :
-    s === 'result'   ? edResult()   : edCompare();
-  return `<div class="ed">${body}</div>`;
+  return `<div class="ed">${state.energy.activity === 'B' ? edDay() : edCompare()}</div>`;
 }
 
-/* ---- Stage 1 : Who Needs More? (Compare) ---- */
+/* ---- Activity A : Compare Two People ---- */
+function personaCard(p, sel, locked, isAnswer){
+  return `<button class="ed-persona ${sel ? 'sel' : ''} ${locked && isAnswer ? 'win' : ''} ${locked && sel && !isAnswer ? 'miss' : ''}"
+      ${locked ? 'disabled' : ''} onclick="edPickPerson('${p.id}')" aria-pressed="${sel}">
+    <span class="ed-persona-name">${p.name}</span>
+    <span class="ed-persona-rows">
+      <span><em>Age</em>${p.age}</span>
+      <span><em>Sex</em>${p.sex}</span>
+      <span><em>Body</em>${p.size}</span>
+      <span><em>Life</em>${p.life}</span>
+      <span class="ed-persona-act"><em>Today</em>${p.activity}</span>
+    </span>
+  </button>`;
+}
 function edCompare(){
-  const c = state.energy.compare;
-  const ans = ED.compareAnswer;
-  const correct = c.locked && c.profile === ans.profile && c.evidence === ans.evidence;
-  const revealed = c.locked && !correct && c.tries >= 2;
-  return `<div class="ed-stage ed-card-enter">
+  const e = state.energy;
+  const pair = ED.personaPairs[e.round];
+  const total = ED.personaPairs.length;
+  const locked = e.locked;
+  const correct = locked && e.pick === pair.answer;
+  const isLast = e.round >= total - 1;
+  const ans = pair.answer === pair.a.id ? pair.a : pair.b;
+  return `
+    ${instructionCard('Read both people, then select the one who is likely to need more energy today.')}
+    <div class="ed-round">Activity A · Comparison ${e.round + 1} of ${total}</div>
     <p class="ed-q">Who is likely to need more energy today?</p>
     <div class="ed-compare">
-      ${ED.compareProfiles.map(p => `
-        <button class="ed-profile ${c.profile===p.id?'sel':''} ${ (correct||revealed) && p.id===ans.profile ? 'win':''}"
-          ${c.locked?'disabled':''} onclick="edSelectProfile('${p.id}')">
-          <span class="ed-profile-name">${p.name}</span>
-          <span class="ed-profile-meta">${p.age} yrs · ${p.heightCm} cm · ${p.weightKg} kg</span>
-          <span class="ed-profile-day">${p.day}</span>
-          <span class="ed-meter"><i class="ed-meter-fill" data-level="${p.id===ans.profile?'high':'base'}"></i></span>
-        </button>`).join('')}
+      ${personaCard(pair.a, e.pick === pair.a.id, locked, pair.answer === pair.a.id)}
+      ${personaCard(pair.b, e.pick === pair.b.id, locked, pair.answer === pair.b.id)}
     </div>
-    <div class="ed-meter-scale"><span>Lower need</span><span>Estimated zone</span><span>Higher need</span></div>
-    <p class="ed-sub">Pick the strongest piece of evidence:</p>
-    <div class="ed-chips">
-      ${ED.evidenceChips.map(e => `<button class="ed-chip ${c.evidence===e.key?'sel':''} ${ (correct||revealed) && e.key===ans.evidence ? 'win':''}"
-        ${c.locked?'disabled':''} onclick="edSelectEvidence('${e.key}')">${e.label}</button>`).join('')}
-    </div>
-    ${!c.locked ? `${c.tries===1 ? energyFeedback('warn','Both profiles are the same age and body size. What changed in their day? Try once more.') : ''}
-      <div class="btn-block-nav"><button class="btn btn-secondary" onclick="goTo(18)">← Back</button>
-      <button class="btn btn-lg" ${(c.profile&&c.evidence)?'':'disabled'} onclick="edLockCompare()">Lock it in</button></div>`
-    : `${correct ? energyFeedback('good','Kabir is likely to need more energy today because his activity level is higher.')
-        : energyFeedback('warn','The answer: Kabir needs more today because his activity level is higher.')}
-      ${edNav(null,'variable', true, 'Next →')}` }
-  </div>`;
+    ${locked ? `
+      ${energyFeedback(correct ? 'good' : 'warn', (correct ? 'Correct. ' : `Not quite — ${ans.name} is likely to need more. `) + pair.explain)}
+      <div class="ed-factor"><span class="ed-factor-l">Strongest deciding factor</span><b>${pair.factor}</b></div>
+      <p class="ed-note-line">Energy needs depend on a combination of factors — age, body size, growth and activity — not any single one, and not gender alone.</p>
+      <div class="btn-block-nav">
+        <button class="btn btn-secondary" onclick="goTo(18)">← Back</button>
+        <button class="btn btn-lg" onclick="edCompareNext()">${isLast ? 'Next activity →' : 'Next comparison →'}</button>
+      </div>`
+    : `<div class="btn-block-nav">
+        <button class="btn btn-secondary" onclick="goTo(18)">← Back</button>
+        <button class="btn btn-lg" ${e.pick ? '' : 'disabled'} onclick="edLockPerson()">Lock it in</button>
+      </div>`}
+  `;
 }
-
-/* ---- Stage 2 : Change One Variable ---- */
-function edVariable(){
-  const v = state.energy.variable;
-  const card = ED.variableCards[v.cardIdx % ED.variableCards.length];
-  const correct = v.locked && v.prediction === card.dir && (v.reason && card.reasons.find(r=>r.id===v.reason)?.ok);
-  const revealed = v.locked && !correct && v.tries >= 2;
-  const finished = (v.done + (v.locked ? 1 : 0)) >= ED.variableRounds;
-  const dirLabel = { increase:'Increase', similar:'Stay approximately similar', decrease:'Decrease' };
-  const b = ED.variableBaseline;
-  return `<div class="ed-stage ed-card-enter">
-    <p class="ed-q">How will this change affect the person's estimated energy need today?</p>
-    <div class="ed-var-grid">
-      <div class="ed-baseline card">
-        <span class="ed-baseline-h">Baseline day</span>
-        <span>${b.sleep}</span><span>${b.commute}</span><span>${b.classes}</span><span>${b.workout}</span>
-      </div>
-      <div class="ed-change ${v.locked?'locked':''}">
-        <span class="ed-change-h">Day change</span>
-        <span class="ed-change-label">${card.label}</span>
-        <span class="ed-mini-meter"><i class="ed-mini-fill" data-dir="${card.dir}"></i></span>
-      </div>
-    </div>
-    <div class="ed-preds">
-      ${['decrease','similar','increase'].map(d => `<button class="ed-pred ${v.prediction===d?'sel':''} ${(correct||revealed)&&d===card.dir?'win':''}"
-        ${v.locked?'disabled':''} onclick="edPickPrediction('${d}')">${dirLabel[d]}</button>`).join('')}
-    </div>
-    <div class="ed-reasons">
-      ${card.reasons.map(r => `<button class="ed-reason ${v.reason===r.id?'sel':''} ${(correct||revealed)&&r.ok?'win':''}"
-        ${v.locked?'disabled':''} onclick="edPickReason('${r.id}')">${r.text}</button>`).join('')}
-    </div>
-    ${!v.locked ? `${v.tries===1 ? energyFeedback('warn','Look at what changed. Did the person move more, less, or about the same? Try once more.') : ''}
-      <div class="btn-block-nav"><button class="btn btn-secondary" onclick="energyGoStage('compare')">← Back</button>
-      <button class="btn btn-lg" ${(v.prediction&&v.reason)?'':'disabled'} onclick="edLockVariable()">Lock it in</button></div>`
-    : `${correct ? energyFeedback('good', card.dir==='decrease' ? 'Correct. Less physical activity generally decreases energy use.' : 'Correct. More physical activity generally increases energy use.')
-        : energyFeedback('warn', `The answer is "${dirLabel[card.dir]}". Look at what changed — did the person move more, less, or about the same?`)}
-      ${ (correct||revealed)
-        ? (finished ? edNav('compare','sleep',true,'Next →')
-            : `<div class="btn-block-nav"><button class="btn btn-secondary" onclick="energyGoStage('compare')">← Back</button>
-               <button class="btn btn-lg" onclick="edNextCard()">Next card →</button></div>`)
-        : edNav('compare','sleep',false,'Next →') }` }
-  </div>`;
-}
-
-/* ---- Stage 3 : Sleep Trap ---- */
-function edSleep(){
-  const s = state.energy.sleep;
-  const q1ok = s.q1 === 'no';
-  const q2ok = ED.sleepQ2Options.every(o => o.ok === s.q2.includes(o.key));
-  const q2partial = !q2ok && ED.sleepQ2Options.some(o => o.ok && s.q2.includes(o.key)) && !s.q2.some(k => !ED.sleepQ2Options.find(o=>o.key===k).ok);
-  return `<div class="ed-stage ed-card-enter">
-    <div class="ed-sleep-days">
-      ${ED.sleepDays.map(d => `<div class="ed-day card"><span class="ed-day-h">${d.label}</span>
-        <span>${d.sleep}</span><span>${d.rest}</span><span>${d.act}</span></div>`).join('')}
-    </div>
-    <p class="ed-q">Does sleeping less automatically mean the person should add a fixed 500 kcal?</p>
-    <div class="ed-preds">
-      <button class="ed-pred ${s.q1==='yes'?'sel':''}" ${s.locked?'disabled':''} onclick="edAnswerSleepQ1('yes')">Yes</button>
-      <button class="ed-pred ${s.q1==='no'?'sel':''} ${s.locked?'win':''}" ${s.locked?'disabled':''} onclick="edAnswerSleepQ1('no')">No</button>
-    </div>
-    <p class="ed-sub">What can poor sleep influence? Select all that apply.</p>
-    <div class="ed-chips">
-      ${ED.sleepQ2Options.map(o => `<button class="ed-chip ${s.q2.includes(o.key)?'sel':''} ${s.locked&&o.ok?'win':''} ${s.locked&&!o.ok&&s.q2.includes(o.key)?'wrong':''}"
-        ${s.locked?'disabled':''} onclick="edToggleSleepQ2('${o.key}')">${o.label}</button>`).join('')}
-    </div>
-    ${!s.locked ? `<div class="btn-block-nav"><button class="btn btn-secondary" onclick="energyGoStage('variable')">← Back</button>
-      <button class="btn btn-lg" ${(s.q1&&s.q2.length)?'':'disabled'} onclick="edLockSleep()">Lock it in</button></div>`
-    : `<div class="ed-signals">
-        ${ED.sleepSignals.map(sig => `<div class="ed-signal ${sig.dir}"><span class="ed-signal-label">${sig.label}</span>
-          <span class="ed-signal-bar"><i class="ed-signal-fill" data-dir="${sig.dir}"></i></span>
-          <span class="ed-signal-note">${sig.note}</span></div>`).join('')}
-      </div>
-      ${energyFeedback(q1ok&&q2ok?'good':q2partial?'partial':'warn',
-        q1ok&&q2ok ? 'Sleep affects how the body manages energy — hunger, choices, recovery, and activity — but it is not a fixed calorie bonus.'
-        : q2partial ? 'Close. Poor sleep influences hunger, food choices, recovery and motivation to move — but not height or a fixed calorie increase.'
-        : 'Poor sleep affects appetite and recovery, but it does not create one guaranteed calorie increase. It influences hunger, food choices, recovery and motivation to move.')}
-      ${edNav('variable','meal',true,'Next →')}` }
-  </div>`;
-}
-
-/* ---- Stage 4 : Same Meal, Different Impact ---- */
-function edMealKcal(){
-  const m = (typeof currentMealKcal === 'function') ? currentMealKcal() : null;
-  return (m && m.kcal) ? m.kcal : ED.exampleMealKcal;
-}
-function edMeal(){
-  const md = state.energy.meal;
-  const kcal = edMealKcal();
-  const dropped = md.dropped;
-  return `<div class="ed-stage ed-card-enter">
-    <p class="ed-q">Drag the meal to the person for whom it is the largest share of the day's energy.</p>
-    ${!dropped ? `<div class="ed-meal-chip" draggable="true" data-meal="1">Meal · ~${kcal} kcal <small>approximate · educational estimate</small></div>` : ''}
-    <div class="ed-meal-profiles">
-      ${ED.mealProfiles.map(p => {
-        const pct = Math.round((kcal / p.needKcal) * 100);
-        const win = dropped && p.id === ED.mealAnswer;
-        return `<div class="ed-meal-profile ${md.dropped===p.id?'chosen':''} ${win?'win':''}" data-drop="${p.id}">
-          <div class="ed-ring" data-pct="${pct}" style="--pct:${dropped?pct:0}">
-            <span class="ed-ring-num">${dropped?pct+'%':'?'}</span>
-          </div>
-          <span class="ed-meal-name">${p.label}</span>
-          <span class="ed-meal-day">${p.day}</span>
-          <span class="ed-meal-need">~${p.needKcal} kcal/day</span>
-        </div>`;
-      }).join('')}
-    </div>
-    ${dropped ? `${energyFeedback('good','The meal stayed the same. The person\'s estimated daily energy need changed, so the same meal is a different share for each.')}
-      ${edNav('sleep','board',true,'Next →')}`
-    : `<div class="ed-note-line">Approximate · educational estimate · not a medical recommendation.</div>
-       ${edNav('sleep','board',false,'Next →')}`}
-  </div>`;
-}
-
-/* ---- Stage 5 : Build the Evidence Board (Meera) ---- */
-function edBoard(){
-  const bd = state.energy.board;
-  const p = ED.boardProfile;
-  const placed = ED.boardCards.filter(c => bd.zones[c.id]).length;
-  const allPlaced = placed === ED.boardCards.length;
-  const canLock = allPlaced && bd.prediction && bd.evidence.length === 2;
-  const dirLabel = { lower:'Lower', medium:'Medium', higher:'Higher' };
-  return `<div class="ed-stage ed-card-enter">
-    <div class="ed-meera card">
-      <span class="ed-baseline-h">${p.name}'s day</span>
-      <span>${p.age} yrs · ${p.heightCm} cm · ${p.weightKg} kg</span>
-      <ul>${p.facts.map(f=>`<li>${f}</li>`).join('')}</ul>
-    </div>
-    <p class="ed-sub">Sort the evidence — drag each card into a zone.</p>
-    <div class="ed-unsorted">
-      ${ED.boardCards.filter(c=>!bd.zones[c.id]).map(c=>`<div class="ed-evcard" draggable="${bd.locked?'false':'true'}" data-card="${c.id}">${c.label}</div>`).join('') || '<span class="ed-muted">All cards sorted</span>'}
-    </div>
-    <div class="ed-zones">
-      ${ED.boardZones.map(z=>`<div class="ed-zone" data-zone="${z.key}">
-        <span class="ed-zone-title">${z.title}</span>
-        <div class="ed-zone-drop">
-          ${ED.boardCards.filter(c=>bd.zones[c.id]===z.key).map(c=>{
-            const st = bd.locked ? (c.zone===z.key?'ok':'bad') : '';
-            return `<div class="ed-evcard placed ${st}" ${bd.locked?'':`draggable="true"`} data-card="${c.id}">${c.label}</div>`;
-          }).join('')}
-        </div>
-      </div>`).join('')}
-    </div>
-    <p class="ed-sub">Is Meera's energy need today likely to be lower, medium, or higher?</p>
-    <div class="ed-preds">
-      ${['lower','medium','higher'].map(d=>`<button class="ed-pred ${bd.prediction===d?'sel':''} ${bd.locked&&d===ED.boardPrediction?'win':''}"
-        ${bd.locked?'disabled':''} onclick="edBoardPredict('${d}')">${dirLabel[d]}</button>`).join('')}
-    </div>
-    <p class="ed-sub">Select the two strongest pieces of evidence.</p>
-    <div class="ed-chips">
-      ${ED.boardEvidenceOptions.map(o=>`<button class="ed-chip ${bd.evidence.includes(o.key)?'sel':''} ${bd.locked&&o.ok?'win':''} ${bd.locked&&!o.ok&&bd.evidence.includes(o.key)?'wrong':''}"
-        ${bd.locked?'disabled':''} onclick="edToggleBoardEvidence('${o.key}')">${o.label}</button>`).join('')}
-    </div>
-    ${!bd.locked ? `<div class="btn-block-nav"><button class="btn btn-secondary" onclick="energyGoStage('meal')">← Back</button>
-      <button class="btn btn-lg" ${canLock?'':'disabled'} onclick="edLockBoard()">Lock the board</button></div>`
-    : `${energyFeedback('good','Strong reasoning. You used the person\'s body, activity, and daily routine instead of relying on one number.')}
-       ${edNav('meal','result',true,'See Result →')}`}
-  </div>`;
-}
-
-/* ---- Stage 6 : Energy IQ Result ---- */
-function edEnergyIQ(){
-  const sc = state.energy.score, w = ED.scoreWeights;
-  const total = Math.round(sc.compare + sc.explain + sc.apply);
-  const strong = [];
-  if(sc.compare >= w.compare*0.7) strong.push('who needs more energy');
-  if(sc.apply   >= w.apply*0.7)   strong.push('applying it to a new profile');
-  const revisit = [];
-  if(sc.explain < w.explain*0.7)  revisit.push('how sleep influences appetite and recovery');
-  const msg = `You scored strongly on ${strong.length?strong.join(' and '):'engaging with the investigation'}.`
-    + (revisit.length ? ` Revisit ${revisit.join(' and ')}.` : ' Excellent reasoning across the board.');
-  return { score: Math.max(0, Math.min(100, total)), message: msg };
-}
-function edResult(){
-  const { score, message } = edEnergyIQ();
-  return `<div class="ed-stage ed-card-enter">
-    <div class="ed-result card">
-      <span class="ed-result-h">Energy IQ</span>
-      <div class="ed-score-ring" style="--pct:${score}"><span class="ed-score-num" data-to="${score}">0</span><small>/100</small></div>
-      <p class="ed-result-msg">${message}</p>
-    </div>
-    <div class="ed-takeaway card">
-      <h3>Energy needs are personal and dynamic.</h3>
-      <p>Your body, growth, activity, and daily routine affect how much energy you use. Sleep also influences hunger, food choices, recovery, and movement.</p>
-      <p><b>The same meal can affect different people differently because their daily energy needs are not the same.</b></p>
-      <p class="ed-note-line">Approximate · educational estimates · not medical or dietary advice.</p>
-    </div>
-    <div class="btn-block-nav"><button class="btn btn-secondary" onclick="energyGoStage('board')">← Back</button>
-      <button class="btn btn-lg" onclick="goTo(19)">Complete the Mission →</button></div>
-  </div>`;
-}
-
-/* per-stage wire dispatch (fleshed out in later tasks) */
-function wireScreen16(){
-  const s = state.energy.stage;
-  if(s === 'compare'  && typeof wireEdCompare === 'function')  wireEdCompare();
-  if(s === 'variable' && typeof wireEdVariable === 'function') wireEdVariable();
-  if(s === 'sleep'    && typeof wireEdSleep === 'function')    wireEdSleep();
-  if(s === 'meal'     && typeof wireEdMeal === 'function')     wireEdMeal();
-  if(s === 'board'    && typeof wireEdBoard === 'function')    wireEdBoard();
-  if(s === 'result'   && typeof wireEdResult === 'function')   wireEdResult();
-}
-
-/* ---- Stage 1 handlers + wiring ---- */
-function edSelectProfile(id){ if(state.energy.compare.locked) return; state.energy.compare.profile = id; render(); }
-function edSelectEvidence(key){ if(state.energy.compare.locked) return; state.energy.compare.evidence = key; render(); }
-function edLockCompare(){
-  const c = state.energy.compare, ans = ED.compareAnswer;
-  const correct = c.profile === ans.profile && c.evidence === ans.evidence;
-  c.tries += 1;
-  if(correct){
-    c.locked = true;
-    energyAddScore('compare', c.tries === 1 ? ED.scoreWeights.compare : Math.round(ED.scoreWeights.compare/2));
-    energyAddScore('explain', c.tries === 1 ? 10 : 5);
-  } else if(c.tries >= 2){
-    c.locked = true;
-  }
+function edPickPerson(id){ if(state.energy.locked) return; state.energy.pick = id; render(); }
+function edLockPerson(){
+  const e = state.energy;
+  if(!e.pick || e.locked) return;
+  const pair = ED.personaPairs[e.round];
+  e.locked = true; e.answered++;
+  if(e.pick === pair.answer) e.correct++;
   render();
 }
-function wireEdCompare(){
-  const c = state.energy.compare;
-  if(!c.locked) return;
-  document.querySelectorAll('.ed-meter-fill').forEach(el => {
-    const target = el.dataset.level === 'high' ? 92 : 55;
-    requestAnimationFrame(() => { el.style.height = target + '%'; });
-  });
-  const win = document.querySelector('.ed-profile.win');
-  if(win) win.classList.add('ed-pulse');
+function edCompareNext(){
+  const e = state.energy;
+  if(e.round >= ED.personaPairs.length - 1){ e.activity = 'B'; }
+  else { e.round++; }
+  e.pick = null; e.locked = false;
+  render();
 }
 
-/* ---- Stage 2 handlers + wiring ---- */
-function edPickPrediction(d){ if(state.energy.variable.locked) return; state.energy.variable.prediction = d; render(); }
-function edPickReason(id){ if(state.energy.variable.locked) return; state.energy.variable.reason = id; render(); }
-function edLockVariable(){
-  const v = state.energy.variable, card = ED.variableCards[v.cardIdx % ED.variableCards.length];
-  const correct = v.prediction === card.dir && card.reasons.find(r=>r.id===v.reason)?.ok;
-  v.tries += 1;
-  if(correct){ v.locked = true; energyAddScore('explain', v.tries===1 ? 12 : 6); }
-  else if(v.tries >= 2){ v.locked = true; }
+/* ---- Activity B : Same Person, Different Day ---- */
+function dayCard(d, sel, locked, isAnswer){
+  return `<button class="ed-day-card ${sel ? 'sel' : ''} ${locked && isAnswer ? 'win' : ''} ${locked && sel && !isAnswer ? 'miss' : ''}"
+      ${locked ? 'disabled' : ''} onclick="edPickDay('${d.id}')" aria-pressed="${sel}">
+    <span class="ed-day-h">${d.label}</span>
+    <ul>${d.points.map(p => `<li>${p}</li>`).join('')}</ul>
+  </button>`;
+}
+function edDay(){
+  const e = state.energy;
+  const D = ED.dayCompare;
+  const locked = e.dayLocked;
+  const correct = locked && e.dayPick === D.answer;
+  return `
+    ${instructionCard('This is the same person on two days. Select the day they are likely to need more energy.')}
+    <div class="ed-round">Activity B · Same person, different day</div>
+    <p class="ed-q">On which day is this person likely to need more energy?</p>
+    <div class="ed-days">
+      ${dayCard(D.a, e.dayPick === D.a.id, locked, D.answer === D.a.id)}
+      ${dayCard(D.b, e.dayPick === D.b.id, locked, D.answer === D.b.id)}
+    </div>
+    ${locked ? `
+      ${energyFeedback(correct ? 'good' : 'warn', (correct ? 'Correct. ' : 'Look at the movement. ') + D.explain)}
+      <div class="ed-factor"><span class="ed-factor-l">What changed</span><b>${D.factor}</b></div>
+      <p class="ed-transition-line">You have decoded food powers, nutrients, calories and energy needs. Now review what you discovered.</p>
+      <div class="btn-block-nav">
+        <button class="btn btn-secondary" onclick="edBackToCompare()">← Back</button>
+        <button class="btn btn-lg" onclick="goTo(19)">Review What You Discovered →</button>
+      </div>`
+    : `<div class="btn-block-nav">
+        <button class="btn btn-secondary" onclick="edBackToCompare()">← Back</button>
+        <button class="btn btn-lg" ${e.dayPick ? '' : 'disabled'} onclick="edLockDay()">Lock it in</button>
+      </div>`}
+  `;
+}
+function edPickDay(id){ if(state.energy.dayLocked) return; state.energy.dayPick = id; render(); }
+function edLockDay(){
+  const e = state.energy;
+  if(!e.dayPick || e.dayLocked) return;
+  e.dayLocked = true; e.answered++;
+  if(e.dayPick === ED.dayCompare.answer) e.correct++;
   render();
 }
-function edNextCard(){
-  const v = state.energy.variable;
-  v.done += 1; v.cardIdx += 1; v.prediction = null; v.reason = null; v.locked = false; v.tries = 0;
+function edBackToCompare(){
+  const e = state.energy;
+  e.activity = 'A'; e.round = ED.personaPairs.length - 1; e.pick = null; e.locked = false;
   render();
-}
-function wireEdVariable(){
-  const v = state.energy.variable;
-  if(!v.locked) return;
-  const fill = document.querySelector('.ed-mini-fill');
-  if(!fill) return;
-  const dir = fill.dataset.dir;
-  const target = dir === 'increase' ? 90 : dir === 'decrease' ? 25 : 55;
-  requestAnimationFrame(() => { fill.style.height = target + '%'; });
-  const change = document.querySelector('.ed-change.locked');
-  if(change) change.classList.add('ed-pulse');
 }
 
-/* ---- Stage 3 handlers + wiring ---- */
-function edAnswerSleepQ1(v){ if(state.energy.sleep.locked) return; state.energy.sleep.q1 = v; render(); }
-function edToggleSleepQ2(key){
-  if(state.energy.sleep.locked) return;
-  const arr = state.energy.sleep.q2, i = arr.indexOf(key);
-  if(i>=0) arr.splice(i,1); else arr.push(key);
-  render();
-}
-function edLockSleep(){
-  const s = state.energy.sleep;
-  s.locked = true;
-  const q1ok = s.q1 === 'no';
-  const correctSet = ED.sleepQ2Options.filter(o=>o.ok).map(o=>o.key);
-  const chosenOk = s.q2.filter(k => correctSet.includes(k)).length;
-  const chosenBad = s.q2.filter(k => !correctSet.includes(k)).length;
-  if(q1ok) energyAddScore('explain', 6);
-  const q2pts = Math.max(0, Math.round((chosenOk/correctSet.length)*12) - chosenBad*3);
-  energyAddScore('explain', q2pts);
-  render();
-}
-function wireEdSleep(){
-  if(!state.energy.sleep.locked) return;
-  document.querySelectorAll('.ed-signal-fill').forEach(el => {
-    const up = el.dataset.dir === 'up' || el.dataset.dir === 'on';
-    requestAnimationFrame(() => { el.style.width = (up ? 85 : 30) + '%'; });
-  });
-}
-
-/* ---- Stage 4 handlers + wiring ---- */
-function edDropMeal(id){
-  const md = state.energy.meal;
-  if(md.dropped) return;
-  md.dropped = id;
-  if(id === ED.mealAnswer) energyAddScore('apply', 15);
-  else energyAddScore('apply', 7);
-  render();
-}
-function wireEdMeal(){
-  const md = state.energy.meal;
-  if(!md.dropped){
-    const chip = document.querySelector('.ed-meal-chip');
-    document.querySelectorAll('.ed-meal-profile').forEach(zone => {
-      if(typeof wireDropZone === 'function'){
-        wireDropZone(zone, () => edDropMeal(zone.dataset.drop));
-      } else {
-        zone.addEventListener('dragover', e => e.preventDefault());
-        zone.addEventListener('drop', e => { e.preventDefault(); edDropMeal(zone.dataset.drop); });
-      }
-    });
-    if(chip) chip.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain','meal'));
-    return;
-  }
-  document.querySelectorAll('.ed-ring').forEach(r => {
-    const pct = +r.dataset.pct;
-    requestAnimationFrame(() => { r.style.setProperty('--pct', pct); });
-  });
-  const win = document.querySelector('.ed-meal-profile.win');
-  if(win) win.classList.add('ed-pulse');
-}
-
-/* ---- Stage 5 handlers + wiring ---- */
-function edDropCard(cardId, zone){ if(state.energy.board.locked) return; state.energy.board.zones[cardId] = zone; render(); }
-function edBoardPredict(d){ if(state.energy.board.locked) return; state.energy.board.prediction = d; render(); }
-function edToggleBoardEvidence(key){
-  if(state.energy.board.locked) return;
-  const arr = state.energy.board.evidence, i = arr.indexOf(key);
-  if(i>=0) arr.splice(i,1); else if(arr.length < 2) arr.push(key);
-  render();
-}
-function edLockBoard(){
-  const bd = state.energy.board;
-  bd.locked = true;
-  const correctSort = ED.boardCards.filter(c => bd.zones[c.id] === c.zone).length;
-  energyAddScore('apply', Math.round((correctSort/ED.boardCards.length) * 15));
-  if(bd.prediction === ED.boardPrediction) energyAddScore('explain', 8);
-  const evOk = bd.evidence.filter(k => ED.boardEvidenceOptions.find(o=>o.key===k)?.ok).length;
-  energyAddScore('explain', evOk === 2 ? 14 : evOk === 1 ? 7 : 0);
-  render();
-}
-function wireEdBoard(){
-  if(state.energy.board.locked) return;
-  let dragId = null;
-  document.querySelectorAll('.ed-evcard[draggable="true"]').forEach(card => {
-    card.addEventListener('dragstart', () => { dragId = card.dataset.card; });
-  });
-  document.querySelectorAll('.ed-zone').forEach(zone => {
-    zone.addEventListener('dragover', e => e.preventDefault());
-    zone.addEventListener('drop', e => { e.preventDefault(); if(dragId) edDropCard(dragId, zone.dataset.zone); });
-  });
-}
-
-/* ---- Stage 6 wiring (score count-up) ---- */
-function wireEdResult(){
-  const el = document.querySelector('.ed-score-num');
-  if(!el) return;
-  const to = +el.dataset.to; let start = null;
-  function step(ts){ if(!start) start = ts; const t = Math.min((ts-start)/800,1);
-    el.textContent = Math.round(t*to); if(t<1) requestAnimationFrame(step); }
-  requestAnimationFrame(step);
-}
+/* Simplified activities need no post-render wiring. */
+function wireScreen16(){}
 
 /* ============================================================
    SHARED plate builder + live dashboard (Screens 17 & 18)
@@ -2602,18 +2351,44 @@ function buildLabAction(dir, id, before, after){
 }
 function pushLabHistory(s, action){ s.history = [action, ...s.history].slice(0, 3); }
 
+/* ---- guided exploration helpers ---- */
+function labGuideStep(){ const g = state.freePlate.guide; return (g && g.step < LAB_GUIDE.length) ? LAB_GUIDE[g.step] : null; }
+/* During a guided prompt only the prompt's exact food+action is permitted. Returns true if
+   the action should be blocked. */
+function labGuideBlocks(action, id){
+  const g = state.freePlate.guide;
+  const step = labGuideStep();
+  if(!step) return false;                        // exploration finished — free use
+  if(g.done) return true;                        // current prompt already satisfied; wait for Next
+  return !(step.action === action && step.food === id);
+}
+function labGuideMark(action, id){
+  const g = state.freePlate.guide;
+  const step = labGuideStep();
+  if(step && !g.done && step.action === action && step.food === id) g.done = true;
+}
+function labGuideNext(){
+  const g = state.freePlate.guide;
+  g.doneSteps[g.step] = true;
+  g.step += 1;
+  g.done = false;
+  render();
+}
+
 /* ---- add / remove (quantity via array duplicates) ---- */
 function labAdd(id){
-  if(!FOOD_BY_ID[id]) return;
+  if(!FOOD_BY_ID[id] || labGuideBlocks('add', id)) return;
   const s = state.freePlate;
   const before = computePlate(s.items);
   s.items.push(id);
   s.prev = before;
   s.lastAction = buildLabAction('add', id, before, computePlate(s.items));
   pushLabHistory(s, s.lastAction);
+  labGuideMark('add', id);
   render();
 }
 function labRemove(id){
+  if(labGuideBlocks('remove', id)) return;
   const s = state.freePlate;
   const idx = s.items.lastIndexOf(id);
   if(idx < 0) return;
@@ -2622,26 +2397,33 @@ function labRemove(id){
   s.prev = before;
   s.lastAction = buildLabAction('remove', id, before, computePlate(s.items));
   pushLabHistory(s, s.lastAction);
+  labGuideMark('remove', id);
   render();
 }
 function toggleRecent(){ state.freePlate.recentOpen = !state.freePlate.recentOpen; render(); }
 
 /* ---- left column : food library + plate ---- */
 function labLibraryHtml(){
+  const step = labGuideStep();
+  const g = state.freePlate.guide;
   return `
   <div class="lab-panel card">
-    <div class="cmp-lbl">Food options <span>tap ＋ to add · drag onto the plate</span></div>
+    <div class="cmp-lbl">Food options <span>tap ＋ to add · − to remove</span></div>
     <div class="lab-lib" id="cmpLib">
       ${FOODS.map(f => {
         const q = labQtyOf(f.id);
         const primary = f.groups[0];
         const groupClass = 'tag-' + (primary === 'watch' ? 'watch' : primary === 'muscle' ? 'protein' : primary === 'bone' ? 'calcium' : 'heart');
-        return `<div class="lab-food ${groupClass} ${q ? 'on' : ''}" draggable="true" data-food="${f.id}">
+        const isTarget = step && step.food === f.id;
+        const dim = step && !isTarget;
+        const minusOff = !q || (step && (g.done || !(isTarget && step.action === 'remove')));
+        const plusOff  = step && (g.done || !(isTarget && step.action === 'add'));
+        return `<div class="lab-food ${groupClass} ${q ? 'on' : ''} ${isTarget ? 'lab-target' : ''} ${dim ? 'lab-dim' : ''}" data-food="${f.id}">
           <div class="lab-food-txt"><b>${shortFoodName(f)}</b><span>${f.kcal} kcal</span></div>
           <div class="lab-step">
-            <button class="lab-pm" ${q ? '' : 'disabled'} onclick="labRemove('${f.id}')" aria-label="Remove one ${escapeHtml(shortFoodName(f))}">−</button>
+            <button class="lab-pm" ${minusOff ? 'disabled' : ''} onclick="labRemove('${f.id}')" aria-label="Remove one ${escapeHtml(shortFoodName(f))}">−</button>
             <span class="lab-qty">${q}</span>
-            <button class="lab-pm add" onclick="labAdd('${f.id}')" aria-label="Add one ${escapeHtml(shortFoodName(f))}">＋</button>
+            <button class="lab-pm add" ${plusOff ? 'disabled' : ''} onclick="labAdd('${f.id}')" aria-label="Add one ${escapeHtml(shortFoodName(f))}">＋</button>
           </div>
         </div>`;
       }).join('')}
@@ -2773,20 +2555,48 @@ function labDashboardHtml(){
   </div>`;
 }
 
+function labGuidePanel(){
+  const g = state.freePlate.guide;
+  const step = labGuideStep();
+  const dots = LAB_GUIDE.map((_, i) =>
+    `<span class="lg-dot ${g.doneSteps[i] ? 'done' : ''} ${step && i === g.step ? 'cur' : ''}"></span>`).join('');
+  if(!step){
+    return `<div class="lab-guide complete">
+      <div class="lg-top"><span class="lg-chip">Exploration complete</span><span class="lg-dots">${dots}</span></div>
+      <p class="lg-observe">${INSTRUCTION_ICON} You saw how single foods move the nutrition values. Now take the challenge.</p>
+    </div>`;
+  }
+  const f = FOOD_BY_ID[step.food];
+  return `<div class="lab-guide">
+    <div class="lg-top"><span class="lg-chip">Guided step ${g.step + 1} of ${LAB_GUIDE.length}</span><span class="lg-dots">${dots}</span></div>
+    <p class="lg-prompt">${step.instruction}</p>
+    ${g.done
+      ? `<p class="lg-observe">${INSTRUCTION_ICON} ${step.done}</p>`
+      : `<p class="lg-hint">Tap <b>${step.action === 'add' ? '＋' : '−'}</b> on <b>${shortFoodName(f)}</b> in the food list.</p>`}
+  </div>`;
+}
+function labGuideCta(){
+  const g = state.freePlate.guide;
+  const step = labGuideStep();
+  if(!step) return `<button class="btn btn-lg" onclick="beginDecision()">Take the Challenge →</button>`;
+  if(g.done){
+    const isLast = g.step >= LAB_GUIDE.length - 1;
+    return `<button class="btn btn-lg" onclick="labGuideNext()">${isLast ? 'Finish exploration' : 'Next prompt'} →</button>`;
+  }
+  return `<button class="btn btn-lg" disabled title="Complete the current prompt first">Take the Challenge →</button>`;
+}
 function screen17(){
   return `
   <div class="lab">
-    <p class="lab-sub">Add or remove foods to see how each choice changes the meal’s nutrition.</p>
+    ${instructionCard('Add or remove foods and observe which nutrient values increase or decrease in the dashboard.')}
+    ${labGuidePanel()}
     <div class="lab-grid">
-      <div class="lab-left">
-        ${labLibraryHtml()}
-        ${labPlateHtml()}
-      </div>
+      <div class="lab-left">${labLibraryHtml()}</div>
       ${labDashboardHtml()}
     </div>
     <div class="btn-block-nav">
       <button class="btn btn-secondary" onclick="goTo(14)">← Back</button>
-      <button class="btn btn-lg" onclick="beginDecision()">Take the Challenge →</button>
+      ${labGuideCta()}
     </div>
   </div>`;
 }
@@ -3410,6 +3220,7 @@ function renderDecisionComplete(){
         ${caps.map(c => `<div class="dc-cap"><span>${DC_ICONS.check}</span>${c}</div>`).join('')}
       </div>
       <p class="dc-takeaway">There is often more than one way to improve a plate. The Before → After dashboard helps you explain exactly what each change did — and why.</p>
+      <p class="dc-transition">Energy needs also change from one person and situation to another.</p>
     </div>
     <div class="dc-actions">
       <button class="btn btn-secondary btn-sm" onclick="goTo(17)">← Back</button>
@@ -3419,154 +3230,102 @@ function renderDecisionComplete(){
 }
 
 /* ============================================================
-   SCREEN 19 — Reflection and Mission Complete
+   SCREEN 19 — What Did You Discover? (compact final experience)
    ============================================================ */
-function reflectPlate(){
-  if(state.finalPlate && state.finalPlate.ids && state.finalPlate.ids.length){
-    const f = state.finalPlate;
-    return { kcal:f.kcal, protein:f.protein, carbs:f.carbs, fat:f.fat, variety:f.variety };
-  }
-  return computePlate(state.freePlate.items);   // fallback: last completed example plate
-}
-function reflectRecapHtml(){
-  return `<div class="rfl-recap">${MISSION_RECAP.map(s => `
-    <div class="rfl-step"><span class="rfl-step-ic">${ICONS[s.icon] || ICONS.leaf}</span><b>${s.label}</b><span>${s.line}</span></div>`).join('')}</div>`;
-}
-function reflectQBlock(cfg, sel, handler){
-  const wrong = sel && sel !== cfg.correct;
-  const fb = wrong ? (cfg.options.find(o => o.id === sel) || {}).fb : '';
-  return `
-  <div class="rfl-q card">
-    <p class="rfl-q-text">${cfg.q}</p>
-    <div class="rfl-opts" role="group" aria-label="Answer options">
-      ${cfg.options.map(o => {
-        let cls = '', mark = '';
-        if(sel === o.id){ cls = o.id === cfg.correct ? 'good' : 'bad'; mark = o.id === cfg.correct ? ' ✓' : ' ✗'; }
-        return `<button class="cmp-reflect-opt ${cls}" onclick="${handler}('${o.id}')" aria-pressed="${sel === o.id}">${o.text}${mark ? `<span class="rfl-mark">${mark}</span>` : ''}</button>`;
-      }).join('')}
-    </div>
-    ${wrong ? `<div class="rfl-fb warn" role="status" tabindex="-1">${fb}</div>` : ''}
-  </div>`;
-}
-function navBack16(extra){
-  return `<div class="btn-block-nav"><button class="btn btn-secondary" onclick="goTo(16)">← Back</button>${extra || '<div></div>'}</div>`;
+/* Five result parameters derived from actual play. */
+function discoverScores(){
+  const mm = state.macroMicro;
+  const mmCorrect = MM_NUTRIENTS.filter(n => mm.placed[n.id] === n.cat).length;
+  const nutrient = Math.round(100 * mmCorrect / MM_NUTRIENTS.length);
+  const calorie = guessScoreData().score;
+  const meal = state.compare.guess === 'same' ? 100 : (state.compare.guess ? 70 : 0);
+  const energy = energyAwareness();
+  const doneCount = state.decision.done.filter(Boolean).length;
+  const confidence = Math.round(100 * doneCount / DECISION_CHALLENGES.length);
+  const raw = { nutrient, calorie, meal, energy, confidence };
+  const params = DISCOVER_PARAMS.map(d => ({ key:d.key, label:d.label, score:clamp(raw[d.key], 0, 100) }));
+  const overall = Math.round(params.reduce((a, p) => a + p.score, 0) / params.length);
+  const title = DISCOVER_TITLES.find(t => overall >= t.min).title;
+  const strong = params.slice().sort((a, b) => b.score - a.score)[0];
+  const weak = params.slice().sort((a, b) => a.score - b.score)[0];
+  return { params, overall, title, strong, weak };
 }
 function screen19(){
-  const r = state.reflect;
-  if(r.step === 'complete') return renderMissionComplete();
-  let body = '';
-  if(r.step === 'q1'){
-    body = reflectRecapHtml() + reflectQBlock(REFLECT_Q1, r.q1, 'answerReflectQ1') + navBack16();
-  } else if(r.step === 'q1result'){
-    body = reflectRecapHtml()
-      + `<div class="rfl-result card"><div class="rfl-confirm">✓ ${REFLECT_Q1.confirm}</div><p class="rfl-explain">${REFLECT_Q1.explain}</p></div>`
-      + navBack16(`<button class="btn btn-lg" onclick="reflectQ1Continue()">Continue →</button>`);
-  } else if(r.step === 'q2'){
-    body = renderReflectPlate() + reflectQBlock(REFLECT_Q2, r.q2, 'answerReflectQ2') + navBack16();
-  }
-  return `<div class="rfl"><p class="rfl-sub">Use everything you explored to decode one final question.</p>${body}</div>`;
+  return state.reflect.step === 'result' ? renderDiscoverResult() : renderDiscoverReflect();
 }
-function renderReflectPlate(){
-  const p = reflectPlate();
-  return `
-  <div class="rfl-plate card">
-    <div class="cmp-lbl">Your final plate</div>
-    <div class="rfl-plate-dash">
-      ${dashTile('Calories', p.kcal, null, '')}
-      ${dashTile('Protein', p.protein, null, 'g')}
-      ${dashTile('Carbs', p.carbs, null, 'g')}
-      ${dashTile('Fats', p.fat, null, 'g')}
-      ${dashTile('Variety', p.variety, null, ' types')}
-    </div>
-  </div>`;
-}
-function renderMissionComplete(){
+function renderDiscoverReflect(){
   const r = state.reflect;
+  const allAnswered = DISCOVER_QUESTIONS.every(q => r.answers[q.id] != null);
   return `
-  <div class="rfl rfl-complete">
-    <div class="rfl-mc card">
-      <div class="rfl-mc-badge">MISSION COMPLETE</div>
-      <h2 class="rfl-mc-h" role="status" aria-live="polite" tabindex="-1">You can now decode a meal as a system of energy and nutrients.</h2>
-      <p class="rfl-mc-sub">You explored how foods contribute to the body, how plate changes affect several nutritional values and why people may have different approximate energy needs.</p>
-      <div class="rfl-caps">
-        ${MISSION_CAPABILITIES.map(c => `<div class="rfl-cap"><span aria-hidden="true">✓</span>${c}</div>`).join('')}
-      </div>
+  <div class="dsc">
+    <h2 class="dsc-h">What Did You Discover?</h2>
+    <div class="dsc-recap">
+      ${DISCOVER_RECAP.map(c => `
+        <div class="dsc-card">
+          <span class="dsc-card-ic">${ICONS[c.icon] || ICONS.leaf}</span>
+          <b>${c.title}</b><span>${c.text}</span>
+        </div>`).join('')}
     </div>
-    <div class="btn-block-nav rfl-mc-nav">
+    ${instructionCard('Answer these quick reflections — select the option that fits you best.')}
+    <div class="dsc-qs">
+      ${DISCOVER_QUESTIONS.map(q => `
+        <div class="dsc-q">
+          <p class="dsc-q-text">${q.q}</p>
+          <div class="dsc-chips">
+            ${q.options.map((o, i) => `<button class="dsc-chip ${r.answers[q.id] === i ? 'sel' : ''}" onclick="discoverAnswer('${q.id}',${i})">${o}</button>`).join('')}
+          </div>
+        </div>`).join('')}
+    </div>
+    <div class="btn-block-nav">
       <button class="btn btn-secondary" onclick="goTo(16)">← Back</button>
-      <button class="btn btn-secondary btn-sm" onclick="playAgain()">Restart Mission</button>
-      <button class="btn btn-lg" onclick="goTo(20)">See the Bigger Picture →</button>
+      <button class="btn btn-lg" ${allAnswered ? '' : 'disabled'} onclick="discoverSeeResult()">See My Result →</button>
     </div>
   </div>`;
 }
-function focusReflectFeedback(){ const el = document.querySelector('.rfl-fb'); if(el) el.focus(); }
-function answerReflectQ1(id){
-  const r = state.reflect; r.q1 = id;
-  if(id === REFLECT_Q1.correct){ r.q1Correct = true; r.step = 'q1result'; }
+function discoverAnswer(qid, i){ state.reflect.answers[qid] = i; render(); }
+function discoverSeeResult(){
+  if(!DISCOVER_QUESTIONS.every(q => state.reflect.answers[q.id] != null)) return;
+  state.reflect.step = 'result';
   render();
-  if(state.reflect.step === 'q1') focusReflectFeedback();
+  const h = document.querySelector('.dsc-result-title'); if(h) h.focus();
 }
-function reflectQ1Continue(){ state.reflect.step = 'q2'; render(); }
-function answerReflectQ2(id){
-  const r = state.reflect; r.q2 = id;
-  if(id === REFLECT_Q2.correct){ r.q2Correct = true; r.completed = true; r.step = 'complete'; }
-  render();
-  if(state.reflect.step === 'complete'){ const h = document.querySelector('.rfl-mc-h'); if(h) h.focus(); }
-  else focusReflectFeedback();
-}
-
-/* ============================================================
-   SCREEN 20 — The Bigger Health Picture (ending)
-   ============================================================ */
-function bhpPlateData(){
-  const ids = (state.finalPlate && state.finalPlate.ids && state.finalPlate.ids.length)
-    ? state.finalPlate.ids : state.freePlate.items;
-  return { ids, ...computePlate(ids) };
-}
-function screen20(){
-  const b = state.bigPicture;
-  const p = bhpPlateData();
-  const showBody = b.stage >= 2, showFactors = b.stage >= 3, atEnd = b.stage >= 4;
+function renderDiscoverResult(){
+  const r = state.reflect;
+  const d = discoverScores();
   return `
-  <div class="bhp">
-    ${!atEnd ? `<div class="bhp-msg" role="status" aria-live="polite">${BHP_STAGES[b.stage - 1].msg}</div>` : ''}
-    <div class="bhp-stage">
-      <div class="bhp-core">
-        <div class="bhp-plate card">
-          <div class="cmp-lbl">Your plate</div>
-          <div class="bhp-foods">${p.ids.map(id => `<span class="bhp-food">${FOOD_BY_ID[id] ? FOOD_BY_ID[id].name : id}</span>`).join('') || '<span class="bhp-food">—</span>'}</div>
-          <div class="bhp-plate-stat">~${p.kcal} kcal · ${p.protein}g protein · ${p.variety} nutrient types</div>
-        </div>
-        <div class="bhp-body ${showBody ? 'show' : ''}" style="background-image:${BODY_BODY_WASH}, url('${SYSTEM_VISUALS.muscle.img}')" role="img" aria-label="A person's body"></div>
+  <div class="dsc">
+    <div class="dsc-result card">
+      <div class="dsc-badge">Mission Result</div>
+      <h2 class="dsc-result-title" tabindex="-1">${d.title}</h2>
+      <div class="dsc-overall"><b>${d.overall}</b><span>/ 100 overall</span></div>
+      <div class="dsc-params">
+        ${d.params.map(p => `
+          <div class="dsc-param">
+            <span class="dsc-param-l">${p.label}</span>
+            <span class="dsc-param-track"><i style="width:${p.score}%"></i></span>
+            <span class="dsc-param-v">${p.score}</span>
+          </div>`).join('')}
       </div>
-      <div class="bhp-factors ${showFactors ? 'show' : ''}" role="list" aria-label="Other factors that shape health">
-        ${BHP_FACTORS.map(f => `<div class="bhp-factor" role="listitem"><span class="bhp-factor-ic" aria-hidden="true">${ICONS[f.icon] || ICONS.leaf}</span>${f.label}</div>`).join('')}
+      <div class="dsc-notes">
+        <div class="dsc-note good"><em>Demonstrated strength</em>${d.strong.label}</div>
+        <div class="dsc-note warn"><em>One area to improve</em>${d.weak.label}</div>
+        <div class="dsc-note take"><em>Practical takeaway</em>${DISCOVER_TAKEAWAY}</div>
       </div>
     </div>
-    ${atEnd ? `
-      <div class="bhp-question">${BHP_QUESTION}</div>
-      <div class="bhp-complete">
-        <span class="bhp-mc-badge" role="status" aria-live="polite">MISSION COMPLETE</span>
-        <p class="bhp-mc-sub">You can now look beyond calories, understand what a meal provides and see how food fits into a bigger picture of health.</p>
-        ${b.finished ? `<div class="bhp-finished" role="status" tabindex="-1">Mission finished · ${fmtTime(getElapsed())}</div>` : ''}
-      </div>
-      <div class="btn-block-nav bhp-nav">
-        <button class="btn btn-secondary" onclick="goTo(19)">← Back</button>
-        <button class="btn btn-secondary btn-sm" onclick="playAgain()">Restart Mission</button>
-        <button class="btn btn-lg" ${b.finished ? 'disabled' : ''} onclick="finishMission()" aria-label="Finish the mission">${b.finished ? 'Mission Complete ✓' : 'Finish Mission'}</button>
-      </div>
-    ` : `
-      <div class="btn-block-nav bhp-nav">
-        <button class="btn btn-secondary" onclick="goTo(19)">← Back</button>
-        <button class="btn btn-lg" onclick="bhpNext()">Continue →</button>
-      </div>
-    `}
+    <p class="dsc-hook">${DISCOVER_HOOK}</p>
+    ${r.finished ? `<div class="dsc-done" role="status" tabindex="-1">Mission complete · ${fmtTime(getElapsed())}</div>` : ''}
+    <div class="btn-block-nav">
+      <button class="btn btn-secondary" onclick="discoverBack()">← Back</button>
+      ${r.finished
+        ? `<button class="btn btn-lg" onclick="playAgain()">Restart Mission</button>`
+        : `<button class="btn btn-lg" onclick="completeMission()">Complete Mission</button>`}
+    </div>
   </div>`;
 }
-function bhpNext(){ if(state.bigPicture.stage < 4) state.bigPicture.stage++; render(); }
-function finishMission(){
-  stopTimer();                        // finalise & freeze elapsed time
-  state.bigPicture.finished = true;
+function discoverBack(){ state.reflect.step = 'reflect'; render(); }
+function completeMission(){
+  stopTimer();
+  state.reflect.finished = true;
   render();
-  const el = document.querySelector('.bhp-finished'); if(el) el.focus();
+  const el = document.querySelector('.dsc-done'); if(el) el.focus();
 }
