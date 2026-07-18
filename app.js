@@ -165,6 +165,8 @@ function updateTopbar(){
   } else {
     titleEl.classList.add('hidden');
   }
+  // expose the live topbar height so the sticky nav can sit just below it
+  document.documentElement.style.setProperty('--topbar-h', bar.offsetHeight + 'px');
 }
 
 /* ---------------- timer ---------------- */
@@ -284,15 +286,35 @@ function playSectionTransition(n){
     setTimeout(() => overlay.classList.remove('show'), 260);  // fade the loader out
   }, 520);
 }
+let lastRenderedScreen = null;
+/* Hoist a screen's primary Back/Next row into a sticky bar at the top of the content, so the
+   navigation is always reachable (Back top-left, Next top-right) without scrolling. */
+function hoistScreenNav(){
+  const app = document.getElementById('app');
+  const root = document.getElementById('screenRoot');
+  if(!root) return;
+  const sel = '.btn-block-nav, .pps-d-nav, .pps-area-nav, .ppo-nav, .pps-n-nav, .mmx-nav, .dc-actions';
+  let nav = null;
+  root.querySelectorAll(sel).forEach(n => { if(!nav && !n.closest('.dc-overlay')) nav = n; });
+  if(!nav) return;
+  const bar = document.createElement('div');
+  bar.className = 'screen-nav';
+  bar.appendChild(nav);                 // moving the element preserves inline onclick handlers
+  app.insertBefore(bar, root);
+}
 function render(){
+  const sameScreen = (lastRenderedScreen === state.screen);
+  const scrollY = window.scrollY;        // preserve scroll position across same-screen re-renders
   document.body.classList.toggle('is-title', state.screen === 0);
   updateBackground();
   updateTopbar();
   updateAvatarVisibility();
   const app = document.getElementById('app');
   app.innerHTML = `<div class="screen" id="screenRoot">${SCREEN_RENDERERS[state.screen]()}</div>`;
+  hoistScreenNav();
   if(SCREEN_WIRERS[state.screen]) SCREEN_WIRERS[state.screen]();
-  window.scrollTo(0, 0);
+  if(sameScreen) window.scrollTo(0, scrollY); else window.scrollTo(0, 0);
+  lastRenderedScreen = state.screen;
 }
 
 document.addEventListener('DOMContentLoaded', () => {

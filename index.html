@@ -30,8 +30,14 @@
 
 <main id="app"></main>
 
-<div id="ecgTransition" class="ecg-transition">
-  <img src="assets/Loader.gif" alt="Loading">
+<div id="ecgTransition" class="ecg-transition" role="status" aria-label="Loading">
+  <div class="dp-loader" aria-hidden="true">
+    <div class="dp-loader-core">
+      <div class="dp-loader-ring"><span class="dp-orbit"></span></div>
+      <div class="dp-loader-plate"></div>
+    </div>
+    <div class="dp-loader-label">Decoding<span>.</span><span>.</span><span>.</span></div>
+  </div>
 </div>
 
 <div id="avatarWidget" class="avatar-widget hidden">
