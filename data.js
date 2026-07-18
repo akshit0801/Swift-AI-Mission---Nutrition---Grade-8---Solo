@@ -280,16 +280,6 @@ const HEALTH_FACTS = [
   "Osteoporosis has almost no symptoms until a fracture happens — that's why it's called a 'silent' disease.",
 ];
 
-/* ---------- Decorative meal row (Screen 15 : What Does the Body Receive?) ---------- */
-/* img uses existing assets where available; otherwise a line icon fallback (see ICONS). */
-const PLATE_MEAL = [
-  { id:'roti',   name:'Roti',       img:'assets/chapati.jpeg', icon:'leaf'   },
-  { id:'dal',    name:'Dal',        img:'assets/dal.jpg',      icon:'leaf'   },
-  { id:'paneer', name:'Paneer',     img:'assets/paneer.jpeg',  icon:'muscle' },
-  { id:'veg',    name:'Vegetables', img:null,                  icon:'leaf'   },
-  { id:'curd',   name:'Curd',       img:null,                  icon:'drop'   },
-];
-
 /* ---------- Screen 12 : Plate Power Scan (decode each food's body function) ---------- */
 /* Uses the real assets/Plate.png. Wedge geometry is measured in degrees clockwise from the
    top of the plate image, so overlays (scan highlight, checks, connection lines, checkmarks)
@@ -497,8 +487,8 @@ const MEAL_COMPARISON = {
     back:     'Calories tell us how much energy a food provides. They do not tell us how much protein, fibre, vitamins, minerals, sugar or fat the food contains.',
     backSub:  'To understand a meal properly, look beyond calories and compare its nutrients too.',
   },
-  transitionLine: 'Calories show the energy entering the body. Next, let us see how different nutrients use that energy to support, build and protect the body.',
-  transitionCta:  'Explore What Each Nutrient Does',
+  transitionLine: 'Calories show the energy entering the body — but not the nutrients behind it. Next, build a plate and see how each food changes what it provides.',
+  transitionCta:  'Build Your Plate',
   mealA: {
     name: 'Meal A',
     items: [
@@ -524,33 +514,6 @@ const MEAL_COMPARISON = {
     { name:'Calcium',       a:{ value:320, unit:'mg', status:'good' },       b:{ value:110, unit:'mg', status:'low'  } },
   ],
 };
-
-/* ---------- Screen : What Does the Body Receive? ---------- */
-/* Consolidates the old Muscle/Bone/Cardiovascular content into one individual exploration.
-   `visual` reuses the existing system art (SYSTEM_VISUALS) — 'body' falls back to the full-body
-   muscular figure with a neutral wash. Each need lists MULTIPLE contributing nutrients on purpose
-   (no rigid one-nutrient-to-one-organ mapping). */
-const BODY_NEEDS = [
-  { key:'energy',   label:'Energy',              icon:'bulb',   visual:'body',
-    nutrients:['Carbohydrates','Fats','Protein'],
-    message:'Carbohydrates and fats are the main energy sources. Protein can give energy too, though its bigger jobs are growth and repair.' },
-  { key:'growth',   label:'Growth & Repair',     icon:'leaf',   visual:'body',
-    nutrients:['Protein','Carbohydrates','Vitamins & minerals'],
-    message:'Growth and repair lean on protein — but the body also needs energy and supporting micronutrients to use it well.' },
-  { key:'muscle',   label:'Muscle Support',      icon:'muscle', visual:'muscle',
-    nutrients:['Protein','Carbohydrates','Minerals'],
-    message:'Muscles need protein to repair, energy to move, and minerals to keep working.' },
-  { key:'bone',     label:'Bone Support',        icon:'bone',   visual:'bone',
-    nutrients:['Calcium','Protein','Vitamins','Minerals'],
-    message:'Bones depend on more than one nutrient. Protein, minerals and vitamins work together to support bone structure.' },
-  { key:'heart',    label:'Heart & Circulation', icon:'heart',  visual:'heart',
-    nutrients:['Healthy fats','Fibre','Minerals','Food variety'],
-    message:'The heart and circulation are shaped by several nutrients — fats, fibre, minerals and the meal’s overall variety.' },
-  { key:'everyday', label:'Everyday Functions',  icon:'pulse',  visual:'body',
-    nutrients:['Vitamins','Minerals','Protein','Fats','Carbohydrates'],
-    message:'Everyday functions like movement, focus and repair depend on many nutrients working together.' },
-];
-const BODY_EXPLORE_TARGET = 4; // needs to inspect before continuing
 
 /* ---------- Screen : Energy Needs Explorer ---------- */
 /* Activity multipliers for the educational energy estimate (config layer). */

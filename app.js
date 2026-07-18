@@ -59,7 +59,6 @@ function freshState(){
     plateScan: { phase:'arrival', idx:0, selections:[], submitted:false, done:[], animate:null, selNutrient:null },
     macroMicro: { step:1, placed:{}, sel:null, hint:false, interpret:null, interpretDone:false, claim:0, claimAns:[null,null,null] },
     compare: { phase:'guess', guess:null, flipped:false, counted:false },
-    bodyReceive: { selected:null, explored:[] },
     energy: { phase:'explore', factors:[], part1:null,
       profile:{ ...ENERGY_DEFAULT_PROFILE }, baseline:null, comparisonDone:false },
     freePlate: { items:[...FREE_PLATE_START], prev:null, msg:'' },
@@ -89,11 +88,11 @@ function freshState(){
 }
 
 /* ---------------- background layer crossfade ---------------- */
-const BG_MAP = {0:'gym', 1:'home', 2:'home', 3:'healthy', 4:'healthy', 5:'home', 6:'home', 7:'healthy', 8:'healthy', 9:'home', 10:'home', 11:'healthy', 12:'home', 13:'home', 14:'home', 15:'healthy', 16:'home', 17:'home', 18:'home', 19:'healthy', 20:'healthy'};
+const BG_MAP = {0:'gym', 1:'home', 2:'home', 3:'healthy', 4:'healthy', 5:'home', 6:'home', 7:'healthy', 8:'healthy', 9:'home', 10:'home', 11:'healthy', 12:'home', 13:'home', 14:'home', 16:'home', 17:'home', 18:'home', 19:'healthy', 20:'healthy'};
 /* Ordered learning flow (title screen 0 excluded). Screen indices are dispatch slots, not flow order.
    Legacy parent/role/strategy screens (6,7,8,9,10) and the old temp completion (11) are out of the
    active flow. The mission ends at The Bigger Health Picture (20). */
-const FLOW = [12, 13, 2, 14, 15, 17, 18, 16, 19, 20];
+const FLOW = [12, 13, 2, 14, 17, 18, 16, 19, 20];
 const BG_FILES = { gym:'assets/gym theme.png', healthy:'assets/Healthy theme.png', home:'assets/home background.png' };
 let currentBgLayer = 'A';
 let currentBgKey = null;
@@ -116,7 +115,6 @@ function getScreenHeader(){
     case 13: return { label:'Beyond Macro vs Micro', title:'Beyond Macro vs Micro' };
     case 2:  return { label:'Guess the Calorie', title:'Guess the Calorie' };
     case 14: return { label:'Same Calories?', title:'Same Calories, Different Nutrition' };
-    case 15: return { label:'What the Body Receives', title:'What Does the Body Receive?' };
     case 16: return { label:'Energy Needs Explorer', title:'Energy Needs Explorer' };
     case 17: return { label:'Create My Plate', title:'Create My Plate' };
     case 18: return { label:'Decision Challenge', title:'Plate Decision Challenge' };
@@ -237,7 +235,9 @@ function foodChipHtml(f){
    NOT in FLOW and unreachable by any Next/Back/restart path. They are kept only as reference and as
    reusable source for the future standalone "A Day on the Plate" activity (scenario + plate scoring
    in screen6/screen7) — do not render or route to them. */
-const SCREEN_RENDERERS = [screen0, screen1, screen2, screen3, screen4, screen5, screen6, screen7, screen8, screen9, screen10, screen11, screen12, screen13, screen14, screen15, screen16, screen17, screen18, screen19, screen20];
+/* index 15 is a retired slot ("What Does the Body Receive?" was removed); the empty
+   placeholder keeps every later screen's index stable in this index-addressed table. */
+const SCREEN_RENDERERS = [screen0, screen1, screen2, screen3, screen4, screen5, screen6, screen7, screen8, screen9, screen10, screen11, screen12, screen13, screen14, () => '', screen16, screen17, screen18, screen19, screen20];
 const SCREEN_WIRERS = { 1:wireScreen1, 2:wireScreen2, 4:wireScreen4, 6:wireScreen6, 7:wireScreen7, 8:wireScreen8, 9:wireScreen9, 12:wireScreen12, 14:wireScreen14, 17:wireBuilder, 18:wireBuilder };
 
 function goTo(n){
@@ -642,7 +642,7 @@ function screen6(){
       ${step === 'a' ? renderIntakeMetrics() : step === 'b' ? renderIntakeActivity() : renderIntakePlate()}
     </div>
     <div class="btn-block-nav">
-      <button class="btn btn-secondary" onclick="${step === 'a' ? 'goTo(15)' : 'prevIntakeStep()'}">← Back</button>
+      <button class="btn btn-secondary" onclick="${step === 'a' ? 'goTo(14)' : 'prevIntakeStep()'}">← Back</button>
       ${step !== 'c'
         ? `<button class="btn" onclick="nextIntakeStep()">Next →</button>`
         : `<button class="btn btn-lg" id="analyseBtn" ${canAnalyse() ? '' : 'disabled'} onclick="goTo(7)">Analyse →</button>`}
@@ -2043,7 +2043,7 @@ function screen14(){
     ${phase === 'guess' ? guessBlock : phase === 'reveal' ? revealBlock : compareBlock}
     <div class="btn-block-nav">
       <button class="btn btn-secondary" onclick="goTo(2)">← Back</button>
-      ${(phase === 'compare' && c.flipped) ? `<button class="btn btn-lg" onclick="goTo(15)">${M.transitionCta} →</button>` : `<div></div>`}
+      ${(phase === 'compare' && c.flipped) ? `<button class="btn btn-lg" onclick="goTo(17)">${M.transitionCta} →</button>` : `<div></div>`}
     </div>
   </div>`;
 }
@@ -2088,65 +2088,8 @@ function wireScreen14(){
   setTimeout(() => els.forEach(el => el.textContent = target + ' kcal'), dur + 150);
 }
 
-/* ============================================================
-   SCREEN 15 — What Does the Body Receive?
-   (individual consolidation of the old Muscle/Bone/Heart role screens)
-   ============================================================ */
+/* Neutral full-body wash — retained for the ending screen (SCREEN 20). */
 const BODY_BODY_WASH = 'linear-gradient(160deg, rgba(46,139,127,.52), rgba(11,61,58,.74))';
-function bodyVisualFor(need){
-  if(need && need.visual !== 'body' && SYSTEM_VISUALS[need.visual]) return SYSTEM_VISUALS[need.visual];
-  return { img: SYSTEM_VISUALS.muscle.img, wash: BODY_BODY_WASH };
-}
-function screen15(){
-  const st = state.bodyReceive;
-  const sel = st.selected ? BODY_NEEDS.find(n => n.key === st.selected) : null;
-  const vis = bodyVisualFor(sel);
-  const exploredCount = st.explored.length;
-  const canContinue = exploredCount >= BODY_EXPLORE_TARGET;
-  const shown = Math.min(exploredCount, BODY_EXPLORE_TARGET);
-  return `
-  <div class="wbr">
-    <p class="wbr-sub">A meal does more than provide calories. Explore how its nutrients work together across the body.</p>
-    <div class="wbr-stage">
-      <div class="wbr-left">
-        <div class="wbr-plate ${sel ? 'active' : ''}" aria-hidden="true">
-          ${PLATE_MEAL.map(f => `<span class="wbr-food">${f.img ? `<img src="${f.img}" alt="">` : (ICONS[f.icon] || ICONS.leaf)}</span>`).join('')}
-        </div>
-        <div class="wbr-needs" role="group" aria-label="Body needs">
-          ${BODY_NEEDS.map(n => `
-            <button class="wbr-need ${st.selected === n.key ? 'selected' : ''} ${st.explored.includes(n.key) ? 'explored' : ''}" onclick="selectBodyNeed('${n.key}')" aria-pressed="${st.selected === n.key}">
-              <span class="wbr-need-ic">${ICONS[n.icon] || ICONS.leaf}</span><span>${n.label}</span>
-            </button>`).join('')}
-        </div>
-        <div class="wbr-progress">${canContinue ? 'All key needs explored ✓' : `${shown} of ${BODY_EXPLORE_TARGET} explored`}</div>
-      </div>
-      <div class="wbr-body">
-        <div class="wbr-figure ${sel ? 'active' : ''}" style="background-image:${vis.wash}, url('${vis.img}')"></div>
-        <div class="wbr-info" aria-live="polite">
-          ${sel ? `
-            <h3>${sel.label}</h3>
-            <div class="contrib-chips small">${sel.nutrients.map(x => `<span class="contrib-chip">${x}</span>`).join('')}</div>
-            <p class="wbr-msg">${sel.message}</p>
-          ` : `<p class="wbr-hint">Select a body need to see which nutrients from the meal help support it.</p>`}
-        </div>
-      </div>
-    </div>
-    <div class="wbr-takeaway ${canContinue ? 'show' : ''}">
-      <b>One meal can support many parts of the body because foods contain combinations of nutrients.</b>
-      <span>The body does not use nutrients in isolation — they work together as a system.</span>
-    </div>
-    <div class="btn-block-nav">
-      <button class="btn btn-secondary" onclick="goTo(14)">← Back</button>
-      <button class="btn btn-lg" ${canContinue ? '' : 'disabled'} onclick="goTo(17)">Change the Plate →</button>
-    </div>
-  </div>`;
-}
-function selectBodyNeed(key){
-  const st = state.bodyReceive;
-  st.selected = key;
-  if(!st.explored.includes(key)) st.explored.push(key);
-  render();
-}
 
 /* ============================================================
    SCREEN 16 — Energy Needs Explorer
@@ -2429,7 +2372,7 @@ function screen17(){
     <p class="cmp-sub">Add, remove and swap foods freely. The dashboard updates after every change and shows what moved.</p>
     ${builderHtml(state.freePlate)}
     <div class="btn-block-nav">
-      <button class="btn btn-secondary" onclick="goTo(15)">← Back</button>
+      <button class="btn btn-secondary" onclick="goTo(14)">← Back</button>
       <button class="btn btn-lg" onclick="beginDecision()">Take the Challenge →</button>
     </div>
   </div>`;
