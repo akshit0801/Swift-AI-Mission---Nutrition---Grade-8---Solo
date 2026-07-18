@@ -516,24 +516,112 @@ const MEAL_COMPARISON = {
   ],
 };
 
-/* ---------- Screen : Energy Needs Explorer ---------- */
-/* Activity multipliers for the educational energy estimate (config layer). */
-const ENERGY_ACTIVITY = [
-  { key:'sedentary', label:'Mostly sedentary',  desc:'little planned physical activity',   mult:1.2  , icon:'moon'  },
-  { key:'light',     label:'Lightly active',    desc:'some movement or exercise',           mult:1.375, icon:'leaf'  },
-  { key:'moderate',  label:'Moderately active', desc:'regular movement or exercise',        mult:1.55 , icon:'pulse' },
-  { key:'active',    label:'Highly active',     desc:'frequent sports or physical activity',mult:1.725, icon:'stairs'},
-];
-const ENERGY_FACTOR_CHIPS = ['Age', 'Height', 'Weight', 'Activity Level'];
-/* Three fictional same-age profiles that still differ in energy needs. */
-const ENERGY_PROFILES = [
-  { name:'Aarav', age:14, heightCm:165, weightKg:52, activity:'moderate',  note:'Moderately active' },
-  { name:'Riya',  age:14, heightCm:158, weightKg:50, activity:'sedentary', note:'Mostly sedentary' },
-  { name:'Kabir', age:14, heightCm:168, weightKg:55, activity:'active',    note:'Highly active' },
-];
-const ENERGY_DEFAULT_PROFILE = { age:14, heightCm:160, weightKg:50, activity:'moderate' };
-const ENERGY_BOUNDS = { age:[8,90], heightCm:[120,220], weightKg:[20,180] };
-const ENERGY_EXAMPLE_MEAL = { label:'Example meal', kcal:610 }; // fallback when no plate state exists yet
+/* ---------- Screen 16 : Energy Detective — Same Person, Different Day ---------- */
+/* Educational approximations only. No exact estimate is shown before a prediction.
+   Sleep NEVER adds/removes a fixed calorie value. */
+const ED = {
+  // Stage 1 — Compare. Identical bodies; only the day differs.
+  compareProfiles: [
+    { id:'aarav', name:'Aarav', age:14, heightCm:160, weightKg:50, day:'No sports today', activity:'moderate' },
+    { id:'kabir', name:'Kabir', age:14, heightCm:160, weightKg:50, day:'90-minute football practice', activity:'high' },
+  ],
+  compareAnswer: { profile:'kabir', evidence:'activity' },
+  evidenceChips: [
+    { key:'age',      label:'Age' },
+    { key:'body',     label:'Body size' },
+    { key:'activity', label:'Activity' },
+    { key:'sleep',    label:'Sleep' },
+    { key:'sex',      label:'Biological sex/body composition' },
+  ],
+
+  // Stage 2 — Change one variable.
+  variableBaseline: { sleep:'8 hours of sleep', commute:'Bus commute', classes:'Mostly seated classes', workout:'No workout' },
+  // dir: 'increase' | 'similar' | 'decrease' ; reasons include exactly one correct.
+  variableCards: [
+    { id:'basketball', label:'60-minute basketball practice', dir:'increase',
+      reasons:[ {id:'move', text:'The person moves a lot more than the baseline day', ok:true},
+                {id:'sit',  text:'The person sits more than usual', ok:false},
+                {id:'same', text:'Nothing about movement changed', ok:false} ] },
+    { id:'walk5k', label:'Walked 5 km', dir:'increase',
+      reasons:[ {id:'move', text:'Extra walking adds physical activity', ok:true},
+                {id:'sit',  text:'Walking replaces movement with rest', ok:false},
+                {id:'same', text:'Walking uses no extra energy', ok:false} ] },
+    { id:'seated', label:'Mostly seated study day', dir:'decrease',
+      reasons:[ {id:'less', text:'Less movement than the baseline day', ok:true},
+                {id:'more', text:'Studying burns more than sport', ok:false},
+                {id:'same', text:'Sitting and sport use the same energy', ok:false} ] },
+    { id:'rest', label:'Rest and recovery day', dir:'decrease',
+      reasons:[ {id:'less', text:'A rest day means less physical activity', ok:true},
+                {id:'more', text:'Resting increases energy use', ok:false},
+                {id:'same', text:'Rest and training are the same', ok:false} ] },
+  ],
+  variableRounds: 3, // show this many cards, then continue
+
+  // Stage 3 — Sleep trap. Same planned day; only sleep differs.
+  sleepDays: [
+    { id:'A', label:'Day A', sleep:'8 hours of sleep', rest:'Normal classes', act:'Normal activity' },
+    { id:'B', label:'Day B', sleep:'5 hours of sleep', rest:'Same classes', act:'Same planned activity' },
+  ],
+  sleepQ2Options: [
+    { key:'hunger',   label:'Hunger and cravings',           ok:true },
+    { key:'food',     label:'Food choices',                  ok:true },
+    { key:'recovery', label:'Recovery',                      ok:true },
+    { key:'motiv',    label:'Motivation to move',            ok:true },
+    { key:'height',   label:'Height overnight',              ok:false },
+    { key:'fixedcal', label:'A guaranteed fixed calorie increase', ok:false },
+  ],
+  // Reveal indicators — signals, NOT the calorie meter.
+  sleepSignals: [
+    { key:'hunger',   label:'Hunger signal',    dir:'up',   note:'increases' },
+    { key:'craving',  label:'Craving signal',   dir:'on',   note:'activates' },
+    { key:'recovery', label:'Recovery battery', dir:'down', note:'drops' },
+    { key:'activity', label:'Planned activity', dir:'down', note:'becomes harder' },
+  ],
+
+  // Stage 4 — Same meal, different impact. Fixed needs so rings match the spec.
+  exampleMealKcal: 670,
+  mealProfiles: [
+    { id:'A', label:'Profile A', day:'Mostly sedentary day',   needKcal:1900 },
+    { id:'B', label:'Profile B', day:'Moderately active day',  needKcal:2200 },
+    { id:'C', label:'Profile C', day:'Highly active day',      needKcal:2600 },
+  ],
+  mealAnswer: 'A', // largest share of the day
+
+  // Stage 5 — Evidence board (Meera).
+  boardProfile: { name:'Meera', age:16, heightCm:158, weightKg:52,
+    facts:['Slept 5 hours','Walked to college','Sat in class for 6 hours','75 minutes of dance practice'] },
+  // zone: 'A' factors used directly | 'B' influences balance/behaviour | 'C' not enough info
+  boardCards: [
+    { id:'age',       label:'Age',                            zone:'A' },
+    { id:'body',      label:'Body size',                      zone:'A' },
+    { id:'sex',       label:'Biological sex/body composition',zone:'A' },
+    { id:'activity',  label:'Physical activity',              zone:'A' },
+    { id:'sleep',     label:'Sleep',                          zone:'B' },
+    { id:'hunger',    label:'Hunger',                         zone:'B' },
+    { id:'food',      label:'Food choices',                   zone:'B' },
+    { id:'recovery',  label:'Recovery',                       zone:'B' },
+    { id:'routine',   label:'Lifestyle routine',              zone:'B' },
+    { id:'favcolour', label:'Favourite colour',               zone:'C' },
+    { id:'shoesize',  label:'Shoe size',                      zone:'C' },
+  ],
+  boardZones: [
+    { key:'A', title:'Used directly in estimating energy needs' },
+    { key:'B', title:'Influences energy balance and behaviour' },
+    { key:'C', title:'Not enough information' },
+  ],
+  // Two strongest pieces of evidence for Meera's prediction.
+  boardEvidenceOptions: [
+    { key:'activity', label:'75 minutes of dance practice', ok:true },
+    { key:'body',     label:'Her age and body size',        ok:true },
+    { key:'colour',   label:'Her favourite colour',         ok:false },
+    { key:'seated',   label:'She sat in class',             ok:false },
+  ],
+  boardPrediction: 'higher', // dance practice + growth → higher need
+
+  stageOrder: ['compare','variable','sleep','meal','board','result'],
+  // Max raw points per bucket (normalized to /100 at result).
+  scoreWeights: { compare:20, explain:50, apply:30 },
+};
 
 /* ---------- Screen : Plate Impact Lab — Free Experiment ---------- */
 const FREE_PLATE_START = ['brice', 'dal', 'spinach']; // a simple starting plate to explore from

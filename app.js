@@ -59,8 +59,7 @@ function freshState(){
     plateScan: { phase:'arrival', idx:0, selections:[], submitted:false, done:[], animate:null, selNutrient:null },
     macroMicro: { step:1, placed:{}, sel:null, hint:false, interpret:null, interpretDone:false, claim:0, claimAns:[null,null,null] },
     compare: { phase:'guess', guess:null, flipped:false, counted:false },
-    energy: { phase:'explore', factors:[], part1:null,
-      profile:{ ...ENERGY_DEFAULT_PROFILE }, baseline:null, comparisonDone:false },
+    energy: freshEnergyState(),
     freePlate: { items:[...FREE_PLATE_START], prev:null, msg:'', lastAction:null, history:[], recentOpen:false },
     decision: {
       idx:0, phase:'edit', attempts:0, submission:null,
@@ -241,7 +240,7 @@ function foodChipHtml(f){
 /* index 15 is a retired slot ("What Does the Body Receive?" was removed); the empty
    placeholder keeps every later screen's index stable in this index-addressed table. */
 const SCREEN_RENDERERS = [screen0, screen1, screen2, screen3, screen4, screen5, screen6, screen7, screen8, screen9, screen10, screen11, screen12, screen13, screen14, () => '', screen16, screen17, screen18, screen19, screen20];
-const SCREEN_WIRERS = { 1:wireScreen1, 2:wireScreen2, 4:wireScreen4, 6:wireScreen6, 7:wireScreen7, 8:wireScreen8, 9:wireScreen9, 12:wireScreen12, 14:wireScreen14, 17:wireLab, 18:wireDecision };
+const SCREEN_WIRERS = { 1:wireScreen1, 2:wireScreen2, 4:wireScreen4, 6:wireScreen6, 7:wireScreen7, 8:wireScreen8, 9:wireScreen9, 12:wireScreen12, 14:wireScreen14, 16:wireScreen16, 17:wireLab, 18:wireDecision };
 
 function goTo(n){
   const prevKey = BG_MAP[state.screen];
@@ -2095,20 +2094,18 @@ function wireScreen14(){
 const BODY_BODY_WASH = 'linear-gradient(160deg, rgba(46,139,127,.52), rgba(11,61,58,.74))';
 
 /* ============================================================
-   SCREEN 16 — Energy Needs Explorer
-   (individual reframe of the old parent-profile input UI)
+   SCREEN 16 — Energy Detective: Same Person, Different Day
    ============================================================ */
-/* Educational approximation only — sex-neutral Mifflin–St Jeor BMR × activity factor.
-   NOT a medical, personalised or dietary prescription. Rounded to the nearest 50 kcal. */
-function estimateDailyEnergy(p){
-  const bmr = 10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age - 78; // -78 ≈ midpoint of male(+5)/female(-161)
-  const a = ENERGY_ACTIVITY.find(x => x.key === p.activity) || { mult: 1.55 };
-  return Math.round((bmr * a.mult) / 50) * 50;
-}
-function isValidProfile(p){
-  const inRange = (v, [lo, hi]) => typeof v === 'number' && !isNaN(v) && v >= lo && v <= hi;
-  return inRange(p.age, ENERGY_BOUNDS.age) && inRange(p.heightCm, ENERGY_BOUNDS.heightCm)
-      && inRange(p.weightKg, ENERGY_BOUNDS.weightKg) && ENERGY_ACTIVITY.some(a => a.key === p.activity);
+function freshEnergyState(){
+  return {
+    stage: 'compare',
+    score: { compare:0, explain:0, apply:0 },
+    compare:  { profile:null, evidence:null, locked:false, tries:0 },
+    variable: { cardIdx:0, prediction:null, reason:null, locked:false, tries:0, done:0 },
+    sleep:    { q1:null, q2:[], locked:false, tries:0 },
+    meal:     { dropped:null, locked:false, tries:0 },
+    board:    { zones:{}, prediction:null, evidence:[], locked:false, tries:0 },
+  };
 }
 function currentMealKcal(){
   if(state.finalPlate && state.finalPlate.ids && state.finalPlate.ids.length){
@@ -2116,146 +2113,52 @@ function currentMealKcal(){
   }
   const plate = (state.parent && state.parent.plate) || [];
   if(plate.length){ return { label:'Your plate', kcal: Math.round(sumFoodTags(plate, ['kcal']).kcal) }; }
-  return { label: ENERGY_EXAMPLE_MEAL.label, kcal: ENERGY_EXAMPLE_MEAL.kcal };
+  return { label:'Example meal', kcal: ED.exampleMealKcal };
+}
+
+/* ---- shared helpers ---- */
+function energyGoStage(stage){ state.energy.stage = stage; render(); }
+function energyAddScore(bucket, pts){ state.energy.score[bucket] = Math.min(state.energy.score[bucket] + pts, ED.scoreWeights[bucket]); }
+function energyFeedback(kind, msg){
+  return `<div class="ed-feedback ed-${kind}">${msg}</div>`;
+}
+function edNav(backStage, nextStage, nextEnabled, nextLabel){
+  const back = backStage
+    ? `<button class="btn btn-secondary" onclick="energyGoStage('${backStage}')">← Back</button>`
+    : `<button class="btn btn-secondary" onclick="goTo(18)">← Back</button>`;
+  return `<div class="btn-block-nav">${back}
+    <button class="btn btn-lg" ${nextEnabled ? '' : 'disabled'} onclick="${nextStage.startsWith('goTo') ? nextStage : `energyGoStage('${nextStage}')`}">${nextLabel}</button></div>`;
 }
 
 function screen16(){
-  return state.energy.phase === 'explore' ? renderEnergyExplore() : renderEnergyBuild();
+  const s = state.energy.stage;
+  const body =
+    s === 'compare'  ? edCompare()  :
+    s === 'variable' ? edVariable() :
+    s === 'sleep'    ? edSleep()    :
+    s === 'meal'     ? edMeal()     :
+    s === 'board'    ? edBoard()    :
+    s === 'result'   ? edResult()   : edCompare();
+  return `<div class="ed">${body}</div>`;
 }
-function renderEnergyExplore(){
-  const e = state.energy;
-  const answered = e.part1 !== null;
-  const correct = e.part1 === 'no';
-  return `
-  <div class="ene">
-    <p class="ene-sub">The same meal gives everyone the same amount of energy — but everyone's daily energy needs are not the same.</p>
-    <div class="ene-factors">
-      <span class="ene-q">What factors might change how much energy a person needs in a day?</span>
-      <div class="ene-chips">
-        ${ENERGY_FACTOR_CHIPS.map(f => `<button class="ene-chip ${e.factors.includes(f) ? 'on' : ''}" onclick="toggleEnergyFactor('${f}')">${f}</button>`).join('')}
-      </div>
-    </div>
-    <div class="ene-profiles">
-      ${ENERGY_PROFILES.map(p => `
-        <div class="ene-profile">
-          <div class="ene-avatar">${ICONS.pulse}</div>
-          <h4>${p.name}</h4>
-          <span>${p.age} years old</span>
-          <span class="ene-note">${p.note}</span>
-        </div>`).join('')}
-    </div>
-    <div class="ene-ask">
-      <p class="ene-q">Do all three profiles need exactly the same amount of energy every day?</p>
-      <div class="ene-answers">
-        <button class="ene-ans ${e.part1==='yes'?'picked':''}" onclick="answerEnergyPart1('yes')">Yes</button>
-        <button class="ene-ans ${e.part1==='no'?'picked':''}" onclick="answerEnergyPart1('no')">No</button>
-      </div>
-      ${answered ? `<div class="ene-feedback ${correct?'good':'warn'}">${correct
-        ? 'Correct. Daily energy needs can vary because bodies and activity levels differ.'
-        : 'Look at their activity levels and body details. Even at the same age, energy needs can differ.'}</div>` : ''}
-    </div>
-    <div class="btn-block-nav">
-      <button class="btn btn-secondary" onclick="goTo(18)">← Back</button>
-      <button class="btn btn-lg" ${correct ? '' : 'disabled'} onclick="energyToBuild()">Build a Profile →</button>
-    </div>
-  </div>`;
-}
-function renderEnergyBuild(){
-  const e = state.energy;
-  const p = e.profile;
-  const valid = isValidProfile(p);
-  const estimate = valid ? estimateDailyEnergy(p) : null;
-  const meal = currentMealKcal();
-  const pct = estimate ? Math.round((meal.kcal / estimate) * 100) : 0;
-  const stepper = (field, label, unit) => {
-    const [min, max] = ENERGY_BOUNDS[field];
-    return `
-    <div class="metric-stepper">
-      <div class="lbl">${label}</div>
-      <div class="stepper-row">
-        <button class="stepper-btn" onclick="adjustEnergyMetric('${field}',-1)">−</button>
-        <div class="stepper-val">${p[field]}<small>${unit}</small></div>
-        <button class="stepper-btn" onclick="adjustEnergyMetric('${field}',1)">+</button>
-      </div>
-    </div>`;
-  };
-  return `
-  <div class="ene ene-build">
-    <div class="ene-build-grid">
-      <div class="ene-form card">
-        <h3 class="ene-form-title">Build a Profile</h3>
-        <div class="metric-grid ene-metrics">
-          ${stepper('age', 'Age', 'yr')}
-          ${stepper('heightCm', 'Height', 'cm')}
-          ${stepper('weightKg', 'Weight', 'kg')}
-        </div>
-        <div class="lbl ene-act-lbl">Activity level</div>
-        <div class="ene-acts">
-          ${ENERGY_ACTIVITY.map(a => `
-            <button class="ene-act ${p.activity===a.key?'on':''}" onclick="setEnergyActivity('${a.key}')" title="${a.desc}">
-              <span class="ene-act-ic">${ICONS[a.icon]||ICONS.pulse}</span>
-              <span class="ene-act-name">${a.label}</span>
-              <span class="ene-act-desc">${a.desc}</span>
-            </button>`).join('')}
-        </div>
-      </div>
-      <div class="ene-result">
-        ${valid ? `
-          <div class="ene-est card">
-            <span class="ene-est-lbl">Approximate Daily Energy Need</span>
-            <div class="ene-est-num">${estimate}<small>kcal/day</small></div>
-            <span class="ene-est-tag">Approximate · educational estimate · not a medical recommendation</span>
-          </div>
-          <div class="ene-compare-prompt">${e.comparisonDone
-            ? 'The body details stayed the same, but the estimated energy need changed because the activity level changed.'
-            : 'Keep the age, height and weight the same. What happens when you change only the activity level?'}</div>
-          <div class="ene-meal">
-            <div class="ene-meal-row"><span>${meal.label}</span><b>~${meal.kcal} kcal</b></div>
-            <div class="ene-meal-bar"><div class="ene-meal-fill" style="width:${clamp(pct,0,100)}%"></div></div>
-            <div class="ene-meal-cap">That meal is about <b>${pct}%</b> of this profile's estimated daily energy.</div>
-          </div>
-        ` : `<div class="ene-invalid card">Check the profile details before calculating the estimate.</div>`}
-      </div>
-    </div>
-    <div class="ene-note-line">This is an estimate for learning. Real energy needs can vary and should not be used as a strict eating target.</div>
-    <div class="btn-block-nav">
-      <button class="btn btn-secondary" onclick="energyToExplore()">← Back</button>
-      <button class="btn btn-lg" ${e.comparisonDone ? '' : 'disabled'} onclick="goTo(19)">Complete the Mission →</button>
-    </div>
-  </div>`;
-}
-function toggleEnergyFactor(f){
-  const arr = state.energy.factors;
-  const i = arr.indexOf(f);
-  if(i >= 0) arr.splice(i, 1); else arr.push(f);
-  render();
-}
-function answerEnergyPart1(ans){ state.energy.part1 = ans; render(); }
-function energyToBuild(){
-  const e = state.energy;
-  e.phase = 'build';
-  e.baseline = { ...e.profile };       // snapshot for the change-one-variable comparison
-  e.comparisonDone = false;
-  render();
-}
-function energyToExplore(){ state.energy.phase = 'explore'; render(); }
-function checkEnergyComparison(){
-  const e = state.energy, b = e.baseline, p = e.profile;
-  if(!b) return;
-  if(p.age === b.age && p.heightCm === b.heightCm && p.weightKg === b.weightKg && p.activity !== b.activity){
-    e.comparisonDone = true;           // latched — never reset except on re-enter/restart
-  }
-}
-function adjustEnergyMetric(field, delta){
-  const [min, max] = ENERGY_BOUNDS[field];
-  state.energy.profile[field] = clamp(state.energy.profile[field] + delta, min, max);
-  checkEnergyComparison();
-  render();
-}
-function setEnergyActivity(key){
-  state.energy.profile.activity = key;
-  checkEnergyComparison();
-  render();
+
+/* placeholder stage bodies — replaced in later tasks */
+function edCompare(){  return `<div class="ed-stage"><h3>Stage 1 — Who Needs More?</h3>${edNav(null,'variable',true,'Next →')}</div>`; }
+function edVariable(){ return `<div class="ed-stage"><h3>Stage 2 — Change One Variable</h3>${edNav('compare','sleep',true,'Next →')}</div>`; }
+function edSleep(){    return `<div class="ed-stage"><h3>Stage 3 — Sleep Trap</h3>${edNav('variable','meal',true,'Next →')}</div>`; }
+function edMeal(){     return `<div class="ed-stage"><h3>Stage 4 — Same Meal</h3>${edNav('sleep','board',true,'Next →')}</div>`; }
+function edBoard(){    return `<div class="ed-stage"><h3>Final — Evidence Board</h3>${edNav('meal','result',true,'See Result →')}</div>`; }
+function edResult(){   return `<div class="ed-stage"><h3>Energy IQ</h3>${edNav('board','goTo(19)',true,'Complete the Mission →')}</div>`; }
+
+/* per-stage wire dispatch (fleshed out in later tasks) */
+function wireScreen16(){
+  const s = state.energy.stage;
+  if(s === 'compare'  && typeof wireEdCompare === 'function')  wireEdCompare();
+  if(s === 'variable' && typeof wireEdVariable === 'function') wireEdVariable();
+  if(s === 'sleep'    && typeof wireEdSleep === 'function')    wireEdSleep();
+  if(s === 'meal'     && typeof wireEdMeal === 'function')     wireEdMeal();
+  if(s === 'board'    && typeof wireEdBoard === 'function')    wireEdBoard();
+  if(s === 'result'   && typeof wireEdResult === 'function')   wireEdResult();
 }
 
 /* ============================================================

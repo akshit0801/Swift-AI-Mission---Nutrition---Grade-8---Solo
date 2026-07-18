@@ -2048,4 +2048,17 @@ input[type=range].guess-slider::-moz-range-thumb{
 .hint-btn{ font-size:13px; }
 .scroll-fade{ max-height: 460px; overflow-y:auto; }
 ::-webkit-scrollbar{ width:8px; height:8px; }
+
+/* ===== Energy Detective (Screen 16) ===== */
+.ed{ max-width:960px; margin:0 auto; }
+.ed-stage{ display:flex; flex-direction:column; gap:18px; }
+.ed-q{ font-size:1.25rem; font-weight:700; text-align:center; margin:4px 0 8px; }
+.ed-feedback{ border-radius:12px; padding:12px 16px; font-weight:600; animation:edFade .25s ease; }
+.ed-good{ background:rgba(46,160,90,.15); color:#1f7a44; }
+.ed-warn{ background:rgba(214,158,46,.15); color:#9a6b00; }
+.ed-partial{ background:rgba(66,120,200,.15); color:#2b5aa0; }
+@keyframes edFade{ from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:none;} }
+.ed-card-enter{ animation:edFade .3s ease; }
+@keyframes edPulse{ 0%{box-shadow:0 0 0 0 rgba(46,160,90,.5);} 100%{box-shadow:0 0 0 14px rgba(46,160,90,0);} }
+.ed-pulse{ animation:edPulse .6s ease-out; }
 ::-webkit-scrollbar-thumb{ background: rgba(31,122,109,.3); border-radius:999px; }
