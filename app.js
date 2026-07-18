@@ -61,12 +61,15 @@ function freshState(){
     compare: { phase:'guess', guess:null, flipped:false, counted:false },
     energy: { phase:'explore', factors:[], part1:null,
       profile:{ ...ENERGY_DEFAULT_PROFILE }, baseline:null, comparisonDone:false },
-    freePlate: { items:[...FREE_PLATE_START], prev:null, msg:'' },
+    freePlate: { items:[...FREE_PLATE_START], prev:null, msg:'', lastAction:null, history:[], recentOpen:false },
     decision: {
-      idx:0, phase:'edit', changes:0, attempts:0, hintShown:false, feedback:null,
-      done:[false, false, false], reflection:[null, null, null], completed:false, started:false,
+      idx:0, phase:'edit', attempts:0, submission:null,
+      hintIndex:0, hintOpen:false, reviewOpen:false,
+      done:[false, false, false], reflection:[null, null, null], reflectionTries:[0, 0, 0],
+      completed:false, started:false,
       startItems:[...DECISION_CHALLENGES[0].startPlate],
-      builder:{ items:[...DECISION_CHALLENGES[0].startPlate], prev:null, msg:'' },
+      builder:{ items:[...DECISION_CHALLENGES[0].startPlate] },
+      log:[], lastChange:null,
       finalPlate:null,
     },
     finalPlate: null,
@@ -116,7 +119,7 @@ function getScreenHeader(){
     case 2:  return { label:'Guess the Calorie', title:'Guess the Calorie' };
     case 14: return { label:'Same Calories?', title:'Same Calories, Different Nutrition' };
     case 16: return { label:'Energy Needs Explorer', title:'Energy Needs Explorer' };
-    case 17: return { label:'Create My Plate', title:'Create My Plate' };
+    case 17: return { label:'Plate Impact Lab', title:'Plate Impact Lab' };
     case 18: return { label:'Decision Challenge', title:'Plate Decision Challenge' };
     case 19: return { label:'Reflection', title:state.reflect.completed ? 'Mission Complete' : 'What Did You Discover?' };
     case 20: return { label:'The Bigger Picture', title:'The Bigger Health Picture' };
@@ -238,7 +241,7 @@ function foodChipHtml(f){
 /* index 15 is a retired slot ("What Does the Body Receive?" was removed); the empty
    placeholder keeps every later screen's index stable in this index-addressed table. */
 const SCREEN_RENDERERS = [screen0, screen1, screen2, screen3, screen4, screen5, screen6, screen7, screen8, screen9, screen10, screen11, screen12, screen13, screen14, () => '', screen16, screen17, screen18, screen19, screen20];
-const SCREEN_WIRERS = { 1:wireScreen1, 2:wireScreen2, 4:wireScreen4, 6:wireScreen6, 7:wireScreen7, 8:wireScreen8, 9:wireScreen9, 12:wireScreen12, 14:wireScreen14, 17:wireBuilder, 18:wireBuilder };
+const SCREEN_WIRERS = { 1:wireScreen1, 2:wireScreen2, 4:wireScreen4, 6:wireScreen6, 7:wireScreen7, 8:wireScreen8, 9:wireScreen9, 12:wireScreen12, 14:wireScreen14, 17:wireLab, 18:wireDecision };
 
 function goTo(n){
   const prevKey = BG_MAP[state.screen];
@@ -2271,53 +2274,14 @@ function foodNutrientTags(f){
 }
 /* Single source of truth for plate nutrition. Used by Free Experiment AND Decision Challenge. */
 function computePlate(ids){
-  const s = sumFoodTags(ids, ['kcal', 'carbs', 'protein', 'fat']);
+  const s = sumFoodTags(ids, ['kcal', 'carbs', 'protein', 'fat', 'fibre', 'calcium', 'iron']);
   const tags = new Set(), groups = new Set();
   ids.forEach(id => { const f = FOOD_BY_ID[id]; if(!f) return; foodNutrientTags(f).forEach(x => tags.add(x)); (f.groups || []).forEach(g => groups.add(g)); });
   return { kcal:Math.round(s.kcal), carbs:Math.round(s.carbs), protein:Math.round(s.protein), fat:Math.round(s.fat),
+    fibre:Math.round(s.fibre), calcium:Math.round(s.calcium), iron:Math.round(s.iron * 10) / 10,
     variety:tags.size, tags:[...tags], diversity:groups.size };
 }
-function builderChip(f, action, removable){
-  const primary = f.groups[0];
-  const groupClass = 'tag-' + (primary === 'watch' ? 'watch' : primary === 'muscle' ? 'protein' : primary === 'bone' ? 'calcium' : 'heart');
-  const iconKey = primary === 'watch' ? 'watch' : primary === 'muscle' ? 'muscle' : primary === 'bone' ? 'drop' : 'leaf';
-  const dragAttr = removable ? '' : ' draggable="true"';
-  return `<button class="food-chip ${groupClass}"${dragAttr} data-food="${f.id}" onclick="${action}">
-    <span class="fc-dot">${ICONS[iconKey]}</span>${f.name}${removable ? '<span class="fc-x">✕</span>' : ''}</button>`;
-}
-function activeStore(){ return state.screen === 18 ? state.decision.builder : state.freePlate; }
-function plateAddCore(store, id){
-  const before = computePlate(store.items);
-  store.items.push(id);
-  store.prev = before;
-  store.msg = changeMsg('Added ' + FOOD_BY_ID[id].name, before, computePlate(store.items));
-}
-function plateRemoveCore(store, idx){
-  const id = store.items[idx]; if(id == null) return;
-  const before = computePlate(store.items);
-  store.items.splice(idx, 1);
-  store.prev = before;
-  store.msg = changeMsg('Removed ' + FOOD_BY_ID[id].name, before, computePlate(store.items));
-}
-function changeMsg(action, b, a){
-  const parts = [];
-  const arrow = (k, lbl) => { if(a[k] > b[k]) parts.push(lbl + ' ↑'); else if(a[k] < b[k]) parts.push(lbl + ' ↓'); };
-  arrow('kcal', 'Calories'); arrow('protein', 'Protein'); arrow('carbs', 'Carbs'); arrow('fat', 'Fat');
-  if(a.variety !== b.variety) parts.push('Variety ' + (a.variety > b.variety ? '↑' : '↓'));
-  return action + (parts.length ? ' — ' + parts.join('  ') : ' — totals unchanged');
-}
-function builderAdd(id){
-  const store = activeStore();
-  plateAddCore(store, id);
-  if(state.screen === 18 && state.decision.phase === 'edit'){ state.decision.changes++; state.decision.feedback = null; }
-  render();
-}
-function builderRemove(i){
-  const store = activeStore();
-  plateRemoveCore(store, i);
-  if(state.screen === 18 && state.decision.phase === 'edit'){ state.decision.changes++; state.decision.feedback = null; }
-  render();
-}
+/* Compact Before/After tile — kept for the final reflection plate (Screen 19). */
 function dashTile(label, cur, prev, unit){
   let d = '';
   if(prev != null && cur !== prev){ d = cur > prev
@@ -2325,194 +2289,856 @@ function dashTile(label, cur, prev, unit){
     : '<span class="dt-arw down" aria-label="decreased">▼</span>'; }
   return `<div class="dash-tile"><span class="dt-lbl">${label}</span><b>${cur}${unit ? `<i>${unit}</i>` : ''}${d}</b></div>`;
 }
-function builderHtml(store){
-  const t = computePlate(store.items);
-  const p = store.prev;
+
+/* ============================================================
+   SCREEN 17 — Plate Impact Lab — Free Experiment
+   A two-column lab: food options + plate (left) and a persistent
+   Live Nutrition Impact Dashboard (right, ~38% of the layout).
+   ============================================================ */
+
+/* ---- number & status helpers ---- */
+function labFmt(v, dp){ return dp ? (Math.round(v * 10) / 10).toFixed(dp) : String(Math.round(v)); }
+function labSigned(v, dp){ const a = labFmt(Math.abs(v), dp); return (v > 0 ? '+' : '−') + a; }
+function labPct(cfg, v){ return clamp((v / cfg.max) * 100, 0, 100); }
+/* status text + colour band for one nutrient value (see LAB_NUTRIENTS doc). */
+function nutrientStatus(cfg, v){
+  if(!v) return { key:'none', text:'No value yet' };
+  if(v < cfg.balLo) return { key: v < cfg.redLow  ? 'bad' : 'warn', text:'Low' };
+  if(v <= cfg.balHi) return { key:'good', text:'Balanced' };
+  return { key: v > cfg.redHigh ? 'bad' : 'warn', text:'High' };
+}
+function shortFoodName(f){ return f.name.replace(/\s*\(.*?\)\s*/g, '').trim(); }
+function labQtyOf(id){ return state.freePlate.items.filter(x => x === id).length; }
+/* preserve first-seen order while collapsing duplicates into quantities */
+function labGroups(items){
+  const order = [], counts = {};
+  items.forEach(id => { if(counts[id] == null){ counts[id] = 0; order.push(id); } counts[id]++; });
+  return order.map(id => ({ id, qty:counts[id] }));
+}
+/* non-zero per-nutrient deltas between two computePlate() results, in dashboard order */
+function labDeltas(before, after){
+  return LAB_NUTRIENTS
+    .map(n => ({ key:n.key, label:n.label, unit:n.unit, dp:n.dp, delta:Math.round((after[n.key] - before[n.key]) * 10) / 10 }))
+    .filter(x => x.delta !== 0);
+}
+function buildLabAction(dir, id, before, after){
+  const f = FOOD_BY_ID[id];
+  return { dir, id, name:shortFoodName(f), qty:labQtyOf(id),
+    deltas:labDeltas(before, after), insight: dir === 'add' ? (FOOD_INSIGHTS[id] || '') : '' };
+}
+function pushLabHistory(s, action){ s.history = [action, ...s.history].slice(0, 3); }
+
+/* ---- add / remove (quantity via array duplicates) ---- */
+function labAdd(id){
+  if(!FOOD_BY_ID[id]) return;
+  const s = state.freePlate;
+  const before = computePlate(s.items);
+  s.items.push(id);
+  s.prev = before;
+  s.lastAction = buildLabAction('add', id, before, computePlate(s.items));
+  pushLabHistory(s, s.lastAction);
+  render();
+}
+function labRemove(id){
+  const s = state.freePlate;
+  const idx = s.items.lastIndexOf(id);
+  if(idx < 0) return;
+  const before = computePlate(s.items);
+  s.items.splice(idx, 1);
+  s.prev = before;
+  s.lastAction = buildLabAction('remove', id, before, computePlate(s.items));
+  pushLabHistory(s, s.lastAction);
+  render();
+}
+function toggleRecent(){ state.freePlate.recentOpen = !state.freePlate.recentOpen; render(); }
+
+/* ---- left column : food library + plate ---- */
+function labLibraryHtml(){
   return `
-  <div class="cmp-builder">
-    <div class="cmp-library card">
-      <div class="cmp-lbl">Food library <span>tap to add</span></div>
-      <div class="cmp-lib" id="cmpLib">
-        ${FOODS.map(f => builderChip(f, `builderAdd('${f.id}')`, false)).join('')}
-      </div>
-    </div>
-    <div class="cmp-plate-col">
-      <div class="cmp-plate-wrap card">
-        <div class="cmp-lbl">Your plate <span>tap an item to remove</span></div>
-        <div class="cmp-plate" id="cmpPlate">
-          ${store.items.length
-            ? store.items.map((id, i) => builderChip(FOOD_BY_ID[id], `builderRemove(${i})`, true)).join('')
-            : '<div class="cmp-empty">Tap foods from the library to build a plate</div>'}
-        </div>
-      </div>
-      <div class="cmp-dash card" aria-live="polite">
-        ${dashTile('Calories', t.kcal, p && p.kcal, '')}
-        ${dashTile('Carbs', t.carbs, p && p.carbs, 'g')}
-        ${dashTile('Protein', t.protein, p && p.protein, 'g')}
-        ${dashTile('Fats', t.fat, p && p.fat, 'g')}
-        ${dashTile('Variety', t.variety, p && p.variety, ' types')}
-      </div>
-      <div class="cmp-msg" aria-live="polite">${store.msg || 'Add or remove a food to see how the plate changes.'}</div>
+  <div class="lab-panel card">
+    <div class="cmp-lbl">Food options <span>tap ＋ to add · drag onto the plate</span></div>
+    <div class="lab-lib" id="cmpLib">
+      ${FOODS.map(f => {
+        const q = labQtyOf(f.id);
+        const primary = f.groups[0];
+        const groupClass = 'tag-' + (primary === 'watch' ? 'watch' : primary === 'muscle' ? 'protein' : primary === 'bone' ? 'calcium' : 'heart');
+        return `<div class="lab-food ${groupClass} ${q ? 'on' : ''}" draggable="true" data-food="${f.id}">
+          <div class="lab-food-txt"><b>${shortFoodName(f)}</b><span>${f.kcal} kcal</span></div>
+          <div class="lab-step">
+            <button class="lab-pm" ${q ? '' : 'disabled'} onclick="labRemove('${f.id}')" aria-label="Remove one ${escapeHtml(shortFoodName(f))}">−</button>
+            <span class="lab-qty">${q}</span>
+            <button class="lab-pm add" onclick="labAdd('${f.id}')" aria-label="Add one ${escapeHtml(shortFoodName(f))}">＋</button>
+          </div>
+        </div>`;
+      }).join('')}
     </div>
   </div>`;
 }
-function wireBuilder(){
-  const lib = document.getElementById('cmpLib');
-  const plate = document.getElementById('cmpPlate');
-  makeDraggable(lib, 'food');
-  wireDropZone(plate, id => builderAdd(id));
+function labPlateHtml(){
+  const groups = labGroups(state.freePlate.items);
+  return `
+  <div class="lab-panel card">
+    <div class="cmp-lbl">Your plate <span>${state.freePlate.items.length} item${state.freePlate.items.length === 1 ? '' : 's'}</span></div>
+    <div class="lab-plate" id="cmpPlate">
+      ${groups.length ? groups.map(g => {
+        const f = FOOD_BY_ID[g.id];
+        return `<div class="lab-pchip">
+          <span class="lab-pchip-name">${shortFoodName(f)}${g.qty > 1 ? ` <b>×${g.qty}</b>` : ''}</span>
+          <span class="lab-pchip-kcal">${f.kcal * g.qty} kcal</span>
+          <span class="lab-pchip-step">
+            <button class="lab-pm" onclick="labRemove('${g.id}')" aria-label="Remove one ${escapeHtml(shortFoodName(f))}">−</button>
+            <button class="lab-pm add" onclick="labAdd('${g.id}')" aria-label="Add one ${escapeHtml(shortFoodName(f))}">＋</button>
+          </span>
+        </div>`;
+      }).join('') : '<div class="cmp-empty">Add foods from the options to build a plate</div>'}
+    </div>
+  </div>`;
 }
 
-/* ============================================================
-   SCREEN 17 — Create My Plate — Free Experiment
-   ============================================================ */
+/* ---- right column : Live Nutrition Impact Dashboard ---- */
+function labCardsHtml(){
+  const s = state.freePlate;
+  const cur = computePlate(s.items);
+  const prev = s.prev;   // totals before the most recent action (null on first load)
+  return `<div class="lab-cards">
+    ${LAB_NUTRIENTS.map(cfg => {
+      const now = cur[cfg.key], was = prev ? prev[cfg.key] : now;
+      const changed = prev != null && now !== was;
+      const st = nutrientStatus(cfg, now);
+      const chgClass = changed ? (now > was ? 'chg-up' : 'chg-down') : '';
+      const deltaHtml = changed
+        ? `<span class="lab-delta ${now > was ? 'up' : 'down'}">${now > was ? '▲' : '▼'} ${labSigned(now - was, cfg.dp)} ${cfg.unit}</span>`
+        : '';
+      const foot = changed
+        ? `<span class="lab-transition">${labFmt(was, cfg.dp)} ${cfg.unit} → ${labFmt(now, cfg.dp)} ${cfg.unit}</span>`
+        : `<span class="lab-transition muted">Latest change: none</span>`;
+      return `<div class="lab-card ${st.key} ${chgClass}">
+        <div class="lab-c-top">
+          <span class="lab-c-label">${cfg.label}</span>
+          <span class="lab-status ${st.key}">${st.text}</span>
+        </div>
+        <div class="lab-val-row">
+          <b class="lab-val"><span class="lab-num" data-from="${was}" data-to="${now}" data-dp="${cfg.dp}">${labFmt(changed ? was : now, cfg.dp)}</span><i>${cfg.unit}</i></b>
+          ${deltaHtml}
+        </div>
+        <div class="lab-bar"><i class="lab-bar-fill ${st.key}" style="width:${labPct(cfg, was)}%" data-w="${labPct(cfg, now)}"></i></div>
+        <div class="lab-c-foot">${foot}</div>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+function labStripHtml(){
+  const a = state.freePlate.lastAction;
+  if(!a) return '';
+  const rows = a.deltas.length
+    ? a.deltas.map(d => `<span class="lab-sr-name">${d.label}</span><span class="lab-sr-val ${d.delta > 0 ? 'up' : 'down'}">${d.delta > 0 ? '▲' : '▼'} ${labSigned(d.delta, d.dp)} ${d.unit}</span>`).join('')
+    : '<span class="lab-sr-name">Totals unchanged</span><span class="lab-sr-val">—</span>';
+  return `<div class="lab-strip ${a.dir === 'remove' ? 'rm' : ''}" id="labStrip">
+    <div class="lab-strip-h">${escapeHtml(a.name.toUpperCase())} ${a.dir === 'add' ? 'ADDED' : 'REMOVED'}${a.qty > 1 ? ` · ${a.qty} on plate` : ''}</div>
+    <div class="lab-strip-rows">${rows}</div>
+  </div>`;
+}
+function labInsightHtml(){
+  const a = state.freePlate.lastAction;
+  if(!a || a.dir !== 'add' || !a.insight) return '';
+  return `<div class="lab-insight"><span class="lab-insight-l">Food insight · ${escapeHtml(a.name)}</span>${a.insight}</div>`;
+}
+function labRecentHtml(){
+  const s = state.freePlate;
+  if(!s.history.length) return '';
+  return `<div class="lab-recent">
+    <button class="lab-recent-h" onclick="toggleRecent()" aria-expanded="${s.recentOpen}">
+      <span>Recent changes</span><span class="lab-chev ${s.recentOpen ? 'open' : ''}">${ICONS.chevron}</span>
+    </button>
+    ${s.recentOpen ? `<div class="lab-recent-body">
+      ${s.history.map(h => `<div class="lab-rc">
+        <div class="lab-rc-h">${h.dir === 'add' ? '+' : '−'} ${escapeHtml(h.name)}</div>
+        <div class="lab-rc-d">${h.deltas.length ? h.deltas.slice(0, 3).map(d => `${d.label} ${labSigned(d.delta, d.dp)} ${d.unit}`).join(' | ') : 'Totals unchanged'}</div>
+      </div>`).join('')}
+    </div>` : ''}
+  </div>`;
+}
+function labSummaryHtml(){
+  const items = state.freePlate.items;
+  if(items.length < 3) return '';
+  const t = computePlate(items);
+  const energy = [
+    { label:'Carbohydrates', kcal:t.carbs * 4 },
+    { label:'Protein',       kcal:t.protein * 4 },
+    { label:'Fat',           kcal:t.fat * 9 },
+  ].sort((a, b) => b.kcal - a.kcal)[0].label;
+  const nuts = LAB_NUTRIENTS.filter(n => n.key !== 'kcal').map(n => ({
+    label:n.label,
+    fill:t[n.key] / n.balHi,                                   // how fully the nutrient is delivered
+    shortfall:t[n.key] < n.balLo ? (n.balLo - t[n.key]) / n.balLo : -1,  // >0 only when below balanced
+  }));
+  const strongest = nuts.slice().sort((a, b) => b.fill - a.fill)[0].label;
+  const low = nuts.filter(n => n.shortfall > 0).sort((a, b) => b.shortfall - a.shortfall)[0];
+  const attention = low ? low.label : 'No shortfalls — plate is well balanced';
+  const topFood = labGroups(items)
+    .map(g => ({ name:shortFoodName(FOOD_BY_ID[g.id]), kcal:(FOOD_BY_ID[g.id].kcal || 0) * g.qty }))
+    .sort((a, b) => b.kcal - a.kcal)[0];
+  const row = (k, v) => `<div class="lab-sum-row"><span>${k}</span><b>${v}</b></div>`;
+  return `<div class="lab-summary">
+    <div class="lab-summary-h">Your plate so far</div>
+    ${row('Highest contribution', energy)}
+    ${row('Strongest nutrient', strongest)}
+    ${row('Needs attention', attention)}
+    ${row('Largest calorie contributor', topFood ? topFood.name : '—')}
+  </div>`;
+}
+function labDashboardHtml(){
+  return `
+  <div class="lab-right">
+    <div class="lab-dash-h">Live Nutrition Impact</div>
+    ${labStripHtml()}
+    ${labCardsHtml()}
+    ${labInsightHtml()}
+    ${labSummaryHtml()}
+    ${labRecentHtml()}
+  </div>`;
+}
+
 function screen17(){
   return `
-  <div class="cmp">
-    <p class="cmp-sub">Add, remove and swap foods freely. The dashboard updates after every change and shows what moved.</p>
-    ${builderHtml(state.freePlate)}
+  <div class="lab">
+    <p class="lab-sub">Add or remove foods to see how each choice changes the meal’s nutrition.</p>
+    <div class="lab-grid">
+      <div class="lab-left">
+        ${labLibraryHtml()}
+        ${labPlateHtml()}
+      </div>
+      ${labDashboardHtml()}
+    </div>
     <div class="btn-block-nav">
       <button class="btn btn-secondary" onclick="goTo(14)">← Back</button>
       <button class="btn btn-lg" onclick="beginDecision()">Take the Challenge →</button>
     </div>
   </div>`;
 }
+function animateNumber(el, from, to, dp){
+  const dur = 620, t0 = performance.now();
+  const ease = x => 1 - Math.pow(1 - x, 3);
+  function step(now){
+    const p = Math.min(1, (now - t0) / dur);
+    el.textContent = labFmt(from + (to - from) * ease(p), dp);
+    if(p < 1) requestAnimationFrame(step);
+    else el.textContent = labFmt(to, dp);
+  }
+  requestAnimationFrame(step);
+}
+function wireLab(){
+  const lib = document.getElementById('cmpLib');
+  const plate = document.getElementById('cmpPlate');
+  makeDraggable(lib, 'food');
+  wireDropZone(plate, id => labAdd(id));
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $all('.lab-num').forEach(el => {
+    const from = parseFloat(el.dataset.from), to = parseFloat(el.dataset.to), dp = +el.dataset.dp;
+    if(reduce || from === to){ el.textContent = labFmt(to, dp); return; }
+    animateNumber(el, from, to, dp);
+  });
+  $all('.lab-bar-fill').forEach(el => {
+    const w = el.dataset.w; if(w == null) return;
+    if(reduce){ el.style.width = w + '%'; return; }
+    requestAnimationFrame(() => { el.style.width = w + '%'; });
+  });
+  const strip = document.getElementById('labStrip');
+  if(strip) setTimeout(() => strip.classList.add('hide'), 3600);
+}
 
 /* ============================================================
    SCREEN 18 — Create My Plate — Decision Challenge
    ============================================================ */
-function startDecisionChallenge(i, seed){
-  const d = state.decision, ch = DECISION_CHALLENGES[i];
-  d.idx = i; d.phase = 'edit'; d.changes = 0; d.attempts = 0; d.hintShown = false; d.feedback = null;
-  d.done[i] = false; d.reflection[i] = null;
-  const items = seed ? [...seed] : [...ch.startPlate];  // Challenge 1 carries the Free Experiment plate
-  d.startItems = [...items];                            // baseline for evaluation + Reset Challenge
-  d.builder = { items:[...items], prev:null, msg:'' };
+/* ---- monochromatic inline icons used only by this screen ---- */
+const DC_ICONS = {
+  target: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>`,
+  bulb:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.4 1 2.5h6c0-1.1.3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>`,
+  check:  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>`,
+  arrowUp:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>`,
+  arrowDn:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M6 13l6 6 6-6"/></svg>`,
+  dash:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 12h12"/></svg>`,
+};
+
+/* ============================================================
+   Change tracking — every metric is measured against the CAPTURED
+   starting plate, so a multiset diff gives us added/removed foods
+   and the number of "food changes" used.
+   ============================================================ */
+function multiset(ids){ const m = {}; ids.forEach(id => m[id] = (m[id] || 0) + 1); return m; }
+function plateDiff(startIds, curIds){
+  const s = multiset(startIds), c = multiset(curIds), added = [], removed = [];
+  Object.keys(c).forEach(id => { for(let i = 0; i < (c[id] - (s[id] || 0)); i++) added.push(id); });
+  Object.keys(s).forEach(id => { for(let i = 0; i < (s[id] - (c[id] || 0)); i++) removed.push(id); });
+  return { added, removed, count:added.length + removed.length };
 }
-/* Enter the Decision Challenge, carrying the Free Experiment plate into Challenge 1 on first entry only
-   (returning later preserves in-progress challenge state). */
-function beginDecision(){
+function decChanges(){ return plateDiff(state.decision.startItems, state.decision.builder.items); }
+function decStartTotals(){ return computePlate(state.decision.startItems); }
+function decNowTotals(){ return computePlate(state.decision.builder.items); }
+
+/* ---- add / remove foods (locked once the challenge is solved) ---- */
+function decRecordChange(dir, id, before, after){
+  const d = state.decision, f = FOOD_BY_ID[id];
+  const deltas = [];
+  const push = (k, lbl, unit) => { const dv = after[k] - before[k]; if(dv) deltas.push({ lbl, dv, unit }); };
+  push('kcal', 'Calories', ''); push('protein', 'Protein', 'g'); push('carbs', 'Carbs', 'g'); push('fat', 'Fats', 'g');
+  if(after.variety !== before.variety) deltas.push({ lbl:'Variety', dv:after.variety - before.variety, unit:'' });
+  const change = { dir, id, name:shortFoodName(f), deltas, before, sentence:decChangeSentence(f, dir, deltas) };
+  d.lastChange = change;
+  d.log = [change, ...d.log].slice(0, 6);
+}
+function decChangeSentence(f, dir, deltas){
+  const name = shortFoodName(f);
+  if(!deltas.length) return `${name} ${dir === 'add' ? 'added' : 'removed'}: the totals did not change.`;
+  const up = deltas.filter(x => x.dv > 0).map(x => x.lbl);
+  const down = deltas.filter(x => x.dv < 0).map(x => x.lbl);
+  const list = arr => arr.length === 1 ? arr[0] : arr.slice(0, -1).join(', ') + ' and ' + arr[arr.length - 1];
+  const parts = [];
+  if(up.length) parts.push(`${list(up)} increased`);
+  if(down.length) parts.push(`${list(down)} decreased`);
+  return `${name} ${dir === 'add' ? 'added' : 'removed'}: ${parts.join(', but ')}.`;
+}
+function decAdd(id){
   const d = state.decision;
-  if(!d.started){ d.started = true; startDecisionChallenge(0, state.freePlate.items); }
-  goTo(18);
+  if(!FOOD_BY_ID[id] || d.done[d.idx]) return;
+  const before = decNowTotals();
+  d.builder.items.push(id);
+  d.submission = null;                       // any edit dismisses a retry banner
+  decRecordChange('add', id, before, decNowTotals());
+  render();
 }
-function decisionRange(ch){
-  const ref = computePlate(ch.refPlate);
-  const tol = ch.tolerance || 0.1;
-  return { ref, lo:Math.round(ref.kcal * (1 - tol) / 10) * 10, hi:Math.round(ref.kcal * (1 + tol) / 10) * 10 };
+function decRemove(i){
+  const d = state.decision;
+  if(d.done[d.idx]) return;
+  const id = d.builder.items[i]; if(id == null) return;
+  const before = decNowTotals();
+  d.builder.items.splice(i, 1);
+  d.submission = null;
+  decRecordChange('remove', id, before, decNowTotals());
+  render();
 }
-function evaluateChallenge(ch, store){
-  const now = computePlate(store.items);
-  const start = computePlate(state.decision.startItems);   // actual starting plate (carried or defined)
-  if(!store.items.length) return { ok:false, text:'Add at least one food to the plate first.' };
-  if(ch.maxChanges && state.decision.changes > ch.maxChanges)
-    return { ok:false, text:`That used more than ${ch.maxChanges} changes. Use Reset Challenge to try again within the limit.` };
+
+/* ---- live status: is the success condition currently met? ---- */
+function decTargetMet(ch){
+  const start = decStartTotals(), now = decNowTotals();
+  switch(ch.type){
+    case 'protein':  return now.protein - start.protein >= ch.minDelta;
+    case 'calories': return (now.kcal - start.kcal) <= ch.calDelta && Math.abs(now.protein - start.protein) <= ch.proteinTol;
+    case 'balance':  return now.variety >= ch.minVariety && now.kcal <= ch.calLimit;
+  }
+  return false;
+}
+/* colour band for one dashboard row (see spec §5): good = helps the goal,
+   warn = trade-off/caution, bad = rule broken / wrong direction, flat = neutral. */
+function decSemantic(ch, key, before, after){
+  const delta = after - before;
+  if(delta === 0) return 'flat';
   switch(ch.type){
     case 'protein':
-      return now.protein >= start.protein + ch.minDelta ? { ok:true, text:ch.success } : { ok:false, text:ch.retry };
-    case 'variety':
-      return (now.variety > start.variety && now.diversity > start.diversity) ? { ok:true, text:ch.success } : { ok:false, text:ch.retry };
-    case 'similarCal': {
-      const { ref, lo, hi } = decisionRange(ch);
-      const sameAsRef = store.items.length === ch.refPlate.length && ch.refPlate.every(x => store.items.includes(x));
-      if(now.kcal < lo) return { ok:false, text:'Your calories are currently below the target range.' };
-      if(now.kcal > hi) return { ok:false, text:'Your calories are currently above the target range.' };
-      if(sameAsRef)     return { ok:false, text:'Try creating a plate that is more different from the reference meal.' };
-      if(!(now.variety > ref.variety && now.diversity > ref.diversity))
-        return { ok:false, text:'The calories are close, but the plate needs greater nutrient variety.' };
-      return { ok:true, text:ch.success };
-    }
+      if(key === 'protein') return delta > 0 ? 'good' : 'bad';
+      if(key === 'kcal' || key === 'fat') return delta > 0 ? 'warn' : 'flat';
+      return 'flat';
+    case 'calories':
+      if(key === 'kcal') return delta < 0 ? 'good' : 'bad';
+      if(key === 'protein') return Math.abs(after - before) > ch.proteinTol ? 'bad' : 'flat';
+      if(key === 'fat') return delta < 0 ? 'good' : 'warn';
+      return 'flat';
+    case 'balance':
+      if(key === 'variety') return delta > 0 ? 'good' : 'warn';
+      if(key === 'kcal') return after > ch.calLimit ? 'bad' : 'flat';
+      return 'flat';
   }
-  return { ok:false, text:'Keep adjusting the plate.' };
+  return 'flat';
 }
-function checkPlate(){
-  const d = state.decision, ch = DECISION_CHALLENGES[d.idx];
-  if(d.done[d.idx]) return;              // prevent duplicate success submissions
-  d.attempts++;
-  const res = evaluateChallenge(ch, d.builder);
-  d.feedback = res;
-  if(res.ok){ d.done[d.idx] = true; d.phase = 'reflect'; }
-  else if(d.attempts >= 2 && ch.hint) d.hintShown = true;
+
+/* ============================================================
+   Enter / advance / reset
+   ============================================================ */
+function decStart(i, seed){
+  const d = state.decision, ch = DECISION_CHALLENGES[i];
+  d.idx = i; d.phase = 'edit'; d.attempts = 0; d.submission = null; d.completed = false;
+  d.hintIndex = 0; d.hintOpen = false; d.reviewOpen = false;
+  d.log = []; d.lastChange = null;
+  d.done[i] = false; d.reflection[i] = null; d.reflectionTries[i] = 0;
+  const items = seed && seed.length ? [...seed] : [...ch.startPlate];   // Challenge 1 carries the Free Experiment plate
+  d.startItems = [...items];
+  d.builder = { items:[...items] };
+}
+/* Enter the Decision Challenge, carrying the Free Experiment plate into Challenge 1 on first entry only. */
+function beginDecision(){
+  const d = state.decision;
+  if(!d.started){ d.started = true; decStart(0, state.freePlate.items); }
+  goTo(18);
+}
+function decReset(){
+  const d = state.decision;
+  d.builder = { items:[...d.startItems] };
+  d.attempts = 0; d.submission = null; d.log = []; d.lastChange = null;
+  d.reviewOpen = false; d.phase = 'edit';
+  d.done[d.idx] = false; d.reflection[d.idx] = null; d.reflectionTries[d.idx] = 0;
   render();
-  if(res.ok){ const el = document.querySelector('.cmp-reflect'); if(el) el.focus(); }
 }
-function answerDecisionReflection(i){ state.decision.reflection[state.decision.idx] = i; render(); }
-function nextChallenge(){
+function decNext(){
   const d = state.decision;
   if(d.idx >= DECISION_CHALLENGES.length - 1){
-    const cp = computePlate(d.builder.items);
+    const cp = decNowTotals();
     d.finalPlate = { ids:[...d.builder.items], kcal:cp.kcal, protein:cp.protein, carbs:cp.carbs, fat:cp.fat, variety:cp.variety };
-    state.finalPlate = d.finalPlate;    // handed to Energy Needs Explorer
+    state.finalPlate = d.finalPlate;
     d.completed = true;
     render();
     return;
   }
-  startDecisionChallenge(d.idx + 1);
+  decStart(d.idx + 1);
   render();
 }
-function resetChallenge(){
-  const d = state.decision;                              // restore THIS challenge's captured start plate
-  d.builder = { items:[...d.startItems], prev:null, msg:'' };
-  d.changes = 0; d.attempts = 0; d.hintShown = false; d.feedback = null;
-  d.phase = 'edit'; d.done[d.idx] = false; d.reflection[d.idx] = null;
+
+/* ---- hints (progressive, never auto-revealed) ---- */
+function decToggleHint(){ const d = state.decision; d.hintOpen = !d.hintOpen; if(d.hintOpen && d.hintIndex === 0) d.hintIndex = 1; render(); }
+function decNextHint(){ const d = state.decision, ch = DECISION_CHALLENGES[d.idx]; if(d.hintIndex < ch.hints.length) d.hintIndex++; render(); }
+function decOpenHint(){ const d = state.decision; d.submission = null; d.hintOpen = true; if(d.hintIndex === 0) d.hintIndex = 1; render(); }
+
+/* ============================================================
+   Check My Plate — evaluation into one of four result states
+   ============================================================ */
+function decEvaluate(ch){
+  const start = decStartTotals(), now = decNowTotals(), diff = decChanges();
+  if(ch.type === 'protein'){
+    const delta = now.protein - start.protein;
+    const met = delta >= ch.minDelta, within = diff.count <= ch.maxChanges;
+    if(met && within) return { state:'correct', delta, diff };
+    if(met && !within) return { state:'limit', delta, changes:diff.count, diff };
+    if(delta > 0)      return { state:'incorrect', delta, need:ch.minDelta - delta, diff };
+    return { state:'noimprove', delta, diff };
+  }
+  if(ch.type === 'calories'){
+    const cd = now.kcal - start.kcal, reduced = -cd, pDrift = now.protein - start.protein;
+    const metCal = cd <= ch.calDelta, pOk = Math.abs(pDrift) <= ch.proteinTol;
+    if(metCal && pOk)  return { state:'correct', reduced, diff };
+    if(metCal && !pOk) return { state:'limit', reduced, pDrift, diff };
+    if(cd < 0)         return { state:'incorrect', reduced, need:(-ch.calDelta) - reduced, pOk, diff };
+    return { state:'noimprove', cd, diff };
+  }
+  if(ch.type === 'balance'){
+    const over = now.kcal - ch.calLimit;
+    const metVar = now.variety >= ch.minVariety;
+    if(metVar && over <= 0) return { state:'correct', variety:now.variety, diff };
+    if(metVar && over > 0)  return { state:'limit', over, diff };
+    if(now.variety > start.variety) return { state:'incorrect', need:ch.minVariety - now.variety, over, diff };
+    return { state:'noimprove', diff };
+  }
+  return { state:'noimprove', diff };
+}
+function decCheck(){
+  const d = state.decision, ch = DECISION_CHALLENGES[d.idx];
+  if(d.done[d.idx] || decChanges().count === 0) return;
+  d.attempts++;
+  const res = decEvaluate(ch);
+  d.submission = res;
+  if(res.state === 'correct'){ d.done[d.idx] = true; d.reviewOpen = false; }
+  else if(d.attempts >= 2){ d.hintOpen = true; if(d.hintIndex === 0) d.hintIndex = 1; }
+  render();
+  const focusEl = document.querySelector('.dc-result[tabindex], .dc-overlay-card');
+  if(focusEl) focusEl.focus();
+}
+function decToggleReview(){ state.decision.reviewOpen = !state.decision.reviewOpen; render(); }
+
+/* ============================================================
+   Reflection — question + options generated from the actual changes
+   ============================================================ */
+function decReflection(ch){
+  const d = state.decision, diff = plateDiff(d.startItems, d.builder.items);
+  if(ch.reflect.style === 'fixed'){
+    return { q:ch.reflect.q, confirm:ch.reflect.confirm,
+      options:ch.reflect.options.map(o => ({ text:o.text, correct:!!o.correct })) };
+  }
+  const metric = ch.reflect.metric;
+  const contrib = (dir, id) => {
+    const f = FOOD_BY_ID[id];
+    if(metric === 'protein') return dir === 'add' ? f.protein : -f.protein;
+    return dir === 'add' ? foodNutrientTags(f).length : 0;               // variety: new groups a food can bring
+  };
+  const foodOpts = [];
+  diff.added.forEach(id => foodOpts.push({ text:`Adding ${shortFoodName(FOOD_BY_ID[id])}`, score:contrib('add', id) }));
+  diff.removed.forEach(id => foodOpts.push({ text:`Removing ${shortFoodName(FOOD_BY_ID[id])}`, score:contrib('remove', id) }));
+  let bi = 0; foodOpts.forEach((o, i) => { if(o.score > foodOpts[bi].score) bi = i; });
+  const options = foodOpts.map((o, i) => ({ text:o.text, correct:i === bi }));
+  if(foodOpts.length >= 2) options.push({ text:'Both changes contributed equally', correct:false });
+  const distract = metric === 'protein'
+    ? ['None of my changes affected protein.', 'Only the calorie total changed.']
+    : ['Only the calorie total changed.', 'None of my changes added a nutrient group.'];
+  for(const t of distract){ if(options.length >= 3) break; options.push({ text:t, correct:false }); }
+  return { q:ch.reflect.q, confirm:ch.reflect.confirm, options };
+}
+function decAnswerReflection(i){
+  const d = state.decision, idx = d.idx, rq = decReflection(DECISION_CHALLENGES[idx]);
+  if(rq.options[i].correct){ d.reflection[idx] = i; }
+  else { d.reflection[idx] = i; d.reflectionTries[idx] = (d.reflectionTries[idx] || 0) + 1; }
   render();
 }
+function decReflectionCorrect(){
+  const d = state.decision, sel = d.reflection[d.idx];
+  if(sel == null) return false;
+  return !!decReflection(DECISION_CHALLENGES[d.idx]).options[sel].correct;
+}
+
+/* ============================================================
+   Number formatting helpers for the dashboard
+   ============================================================ */
+function decSigned(v){ return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v); }
+function decArrow(delta){ return delta > 0 ? DC_ICONS.arrowUp : delta < 0 ? DC_ICONS.arrowDn : DC_ICONS.dash; }
+
+/* ============================================================
+   Screen 18 — render
+   ============================================================ */
 function screen18(){
   const d = state.decision;
   if(d.completed) return renderDecisionComplete();
   const ch = DECISION_CHALLENGES[d.idx];
-  const isReflect = d.phase === 'reflect';
-  const range = ch.type === 'similarCal' ? decisionRange(ch) : null;
-  const limitChip = ch.type === 'similarCal'
-    ? `Target energy range: approximately ${range.lo}–${range.hi} kcal`
-    : `${Math.min(d.changes, ch.maxChanges)} of ${ch.maxChanges} changes used`;
-  const fb = d.feedback;
-  const reflectionAnswered = d.reflection[d.idx] !== null;
+  const solved = d.done[d.idx];
+  const sub = d.submission;
+  const overlay = sub && sub.state === 'correct';   // success uses an overlay that keeps the workspace visible behind
+  const banner  = sub && sub.state !== 'correct';   // retry states use an inline banner
   return `
-  <div class="cmp cmp-challenge">
-    <div class="cmp-head">
-      <div class="cmp-head-top">
-        <span class="cmp-badge">Challenge ${d.idx + 1} of ${DECISION_CHALLENGES.length}</span>
-        <div class="cmp-cdots">${DECISION_CHALLENGES.map((c, i) => `<span class="cdot ${d.done[i] ? 'done' : ''} ${i === d.idx ? 'cur' : ''}"></span>`).join('')}</div>
+  <div class="dc">
+    ${decMissionCard(d, ch)}
+    ${d.hintOpen ? decHintPanel(d, ch) : ''}
+    ${banner ? decResultBanner(ch, sub) : ''}
+    <div class="dc-main ${solved ? 'is-locked' : ''}">
+      ${decLibrary()}
+      ${decPlate(d, ch)}
+      <div class="dc-side">
+        ${decDashboard(d, ch)}
+        ${decTracker(d, ch)}
       </div>
-      <h3 class="cmp-ch-title">${ch.title}</h3>
-      <p class="cmp-ch-inst">${ch.instruction}</p>
-      <div class="cmp-limits"><span class="cmp-limit-chip">${limitChip}</span>
-        ${d.hintShown && ch.hint ? `<span class="cmp-hint">💡 ${ch.hint}</span>` : ''}</div>
     </div>
-    ${ch.type === 'similarCal' && !isReflect ? `<div class="cmp-ref">Reference meal: ${ch.refPlate.map(id => FOOD_BY_ID[id].name).join(' + ')} · ~${range.ref.kcal} kcal · variety ${range.ref.variety}</div>` : ''}
-    ${!isReflect ? builderHtml(d.builder) : ''}
-    ${fb ? `<div class="cmp-feedback ${fb.ok ? 'ok' : 'no'}"><span class="cmp-fb-ic">${fb.ok ? '✓' : '↻'}</span>${fb.text}</div>` : ''}
-    ${isReflect ? `
-      <div class="cmp-reflect" tabindex="-1">
-        <p class="cmp-reflect-q">${ch.reflection.q}</p>
-        <div class="cmp-reflect-opts">
-          ${ch.reflection.options.map((o, i) => `<button class="cmp-reflect-opt ${d.reflection[d.idx] === i ? (i === ch.reflection.correct ? 'good' : 'bad') : ''}" onclick="answerDecisionReflection(${i})">${o}</button>`).join('')}
-        </div>
-      </div>` : ''}
-    <div class="btn-block-nav cmp-nav">
-      <button class="btn btn-secondary" onclick="goTo(17)">← Back</button>
-      <button class="btn btn-secondary btn-sm" onclick="resetChallenge()">Reset Challenge</button>
-      ${isReflect
-        ? `<button class="btn btn-lg" ${reflectionAnswered ? '' : 'disabled'} onclick="nextChallenge()" ${reflectionAnswered ? '' : 'title="Answer the reflection to continue"'}>${d.idx >= DECISION_CHALLENGES.length - 1 ? 'Finish Challenges →' : 'Next Challenge →'}</button>`
-        : `<button class="btn btn-lg" onclick="checkPlate()">Check My Plate</button>`}
+    ${decActions(d, ch, solved)}
+    ${overlay ? decSuccessOverlay(d, ch, sub) : ''}
+  </div>`;
+}
+
+function decMissionCard(d, ch){
+  const diff = decChanges();
+  const target = ch.target === 'kcal' ? 'CALORIES' : ch.target === 'variety' ? 'VARIETY' : 'PROTEIN';
+  let ruleChip;
+  if(ch.type === 'protein')       ruleChip = `Change limit <b class="${diff.count > ch.maxChanges ? 'over' : ''}">${diff.count}/${ch.maxChanges}</b>`;
+  else if(ch.type === 'calories') ruleChip = `Protein rule <b>within ±${ch.proteinTol} g</b>`;
+  else                            ruleChip = `Calorie limit <b class="${decNowTotals().kcal > ch.calLimit ? 'over' : ''}">${decNowTotals().kcal}/${ch.calLimit}</b>`;
+  return `
+  <div class="dc-mission">
+    <div class="dc-mission-ic">${DC_ICONS.target}</div>
+    <div class="dc-mission-body">
+      <div class="dc-mission-top">
+        <span class="dc-chip">Challenge ${d.idx + 1} of ${DECISION_CHALLENGES.length}</span>
+        <span class="dc-target">Target: ${target}</span>
+        <span class="dc-dots">${DECISION_CHALLENGES.map((c, i) => `<span class="dc-dot ${d.done[i] ? 'done' : ''} ${i === d.idx ? 'cur' : ''}"></span>`).join('')}</span>
+      </div>
+      <p class="dc-goal">${ch.goal}</p>
+      <div class="dc-mission-meta">
+        <span class="dc-meta-chip">Success target <b>${ch.successLabel}</b></span>
+        <span class="dc-meta-chip">${ruleChip}</span>
+        <button class="dc-hint-btn ${d.hintOpen ? 'open' : ''}" onclick="decToggleHint()">${DC_ICONS.bulb} Need a hint?</button>
+      </div>
     </div>
   </div>`;
 }
-function renderDecisionComplete(){
+
+function decHintPanel(d, ch){
+  const shown = ch.hints.slice(0, d.hintIndex);
+  const more = d.hintIndex < ch.hints.length;
   return `
-  <div class="cmp cmp-complete">
-    <div class="cmp-complete-card card">
-      <h3>You changed the plate with purpose.</h3>
-      <div class="cmp-caps">
-        <div class="cmp-cap"><span>✓</span>Increased a nutrient contribution</div>
-        <div class="cmp-cap"><span>✓</span>Improved nutrient variety</div>
-        <div class="cmp-cap"><span>✓</span>Compared meals beyond calories</div>
-      </div>
-      <p class="cmp-takeaway">There is often more than one way to improve a plate. The dashboard helps you explain what changed and why.</p>
+  <div class="dc-hints" role="region" aria-label="Hints">
+    <div class="dc-hints-head"><span>${DC_ICONS.bulb} Hint ${Math.max(1, d.hintIndex)} of ${ch.hints.length}</span>
+      <button class="dc-hints-x" onclick="decToggleHint()" aria-label="Close hints">✕</button></div>
+    <div class="dc-hints-list">
+      ${shown.map((h, i) => `<div class="dc-hint-item"><span class="dc-hint-n">${i + 1}</span><p>${h}</p></div>`).join('')}
     </div>
-    <div class="btn-block-nav">
-      <button class="btn btn-secondary" onclick="goTo(17)">← Back</button>
+    ${more ? `<button class="btn btn-secondary btn-sm dc-hint-next" onclick="decNextHint()">Show next hint</button>`
+           : `<p class="dc-hint-done">That is every hint for this challenge.</p>`}
+  </div>`;
+}
+
+function decLibrary(){
+  return `
+  <div class="dc-card dc-lib-card">
+    <div class="dc-card-h">Food library <span>tap to add · drag onto the plate</span></div>
+    <div class="dc-lib" id="cmpLib">
+      ${FOODS.map(f => decFoodChip(f)).join('')}
+    </div>
+  </div>`;
+}
+function decGroupClass(f){
+  const primary = f.groups[0];
+  return 'tag-' + (primary === 'watch' ? 'watch' : primary === 'muscle' ? 'protein' : primary === 'bone' ? 'calcium' : 'heart');
+}
+function decGroupIcon(f){
+  const primary = f.groups[0];
+  const key = primary === 'watch' ? 'watch' : primary === 'muscle' ? 'muscle' : primary === 'bone' ? 'drop' : 'leaf';
+  return ICONS[key];
+}
+function decFoodChip(f){
+  const preview = `${shortFoodName(f)} — ${f.kcal} kcal · P ${f.protein}g · C ${f.carbs}g · F ${f.fat}g`;
+  return `<button class="dc-food ${decGroupClass(f)}" draggable="true" data-food="${f.id}" onclick="decAdd('${f.id}')" title="${escapeHtml(preview)}">
+    <span class="dc-food-dot">${decGroupIcon(f)}</span>
+    <span class="dc-food-tx"><b>${shortFoodName(f)}</b><i>${f.kcal} kcal · ${f.protein}g protein</i></span>
+    <span class="dc-food-add" aria-hidden="true">＋</span>
+  </button>`;
+}
+function decPlate(d, ch){
+  const items = d.builder.items;
+  const lastAddId = d.lastChange && d.lastChange.dir === 'add' ? d.lastChange.id : null;
+  let firstNew = false;
+  return `
+  <div class="dc-card dc-plate-card">
+    <div class="dc-card-h">Your plate <span>${d.done[d.idx] ? 'challenge solved' : 'tap a food to remove'}</span></div>
+    <div class="dc-plate" id="cmpPlate">
+      ${items.length ? items.map((id, i) => {
+        const f = FOOD_BY_ID[id];
+        let isNew = false;
+        if(!firstNew && id === lastAddId){ isNew = true; firstNew = true; }   // highlight only the most-recent addition
+        return `<button class="dc-pchip ${decGroupClass(f)} ${isNew ? 'just-added' : ''}" onclick="decRemove(${i})" ${d.done[d.idx] ? 'disabled' : ''} title="Remove ${escapeHtml(shortFoodName(f))}">
+          <span class="dc-food-dot">${decGroupIcon(f)}</span>${shortFoodName(f)}<span class="dc-pchip-x">✕</span></button>`;
+      }).join('') : '<div class="dc-empty">Tap foods from the library to build your plate</div>'}
+    </div>
+    ${decChangeStrip(d)}
+  </div>`;
+}
+function decChangeStrip(d){
+  if(!d.lastChange) return `<div class="dc-strip muted" id="dcStrip">Add or remove a food to see how the plate changes.</div>`;
+  const c = d.lastChange;
+  const deltas = c.deltas.length
+    ? c.deltas.map(x => `<span class="dc-sd ${x.dv > 0 ? 'up' : 'down'}">${x.lbl} ${decSigned(x.dv)}${x.unit}</span>`).join('')
+    : '<span class="dc-sd">totals unchanged</span>';
+  return `<div class="dc-strip" id="dcStrip"><p class="dc-strip-tx">${escapeHtml(c.sentence)}</p><div class="dc-strip-d">${deltas}</div></div>`;
+}
+
+function decDashboard(d, ch){
+  const start = decStartTotals(), now = decNowTotals();
+  const last = d.lastChange ? d.lastChange.before : null;
+  const met = decTargetMet(ch);
+  const rows = [
+    { key:'kcal', label:'Calories', unit:'' },
+    { key:'carbs', label:'Carbs', unit:'g' },
+    { key:'protein', label:'Protein', unit:'g' },
+    { key:'fat', label:'Fats', unit:'g' },
+    { key:'variety', label:'Variety', unit:'' },
+  ];
+  return `
+  <div class="dc-card dc-dash" aria-live="polite">
+    <div class="dc-card-h">Live plate impact <span>before → after</span></div>
+    <div class="dc-dash-rows">
+      ${rows.map(r => {
+        const b = start[r.key], a = now[r.key], delta = a - b;
+        const sem = decSemantic(ch, r.key, b, a);
+        const isTarget = r.key === ch.target;
+        const from = last ? last[r.key] : a;
+        return `<div class="dc-drow ${sem} ${isTarget ? 'target' : ''} ${delta !== 0 ? 'changed' : ''}">
+          <span class="dc-drow-l">${r.label}</span>
+          <span class="dc-drow-v"><i>${b}${r.unit}</i><em>→</em><b class="dc-num" data-from="${from}" data-to="${a}">${a}${r.unit}</b></span>
+          <span class="dc-drow-d ${sem}">${delta !== 0 ? `${decArrow(delta)}<span>${decSigned(delta)}${r.unit}</span>` : `<span class="muted">—</span>`}</span>
+          ${isTarget && met ? `<span class="dc-met">${DC_ICONS.check} Target met</span>` : ''}
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
+
+function decTracker(d, ch){
+  const start = decStartTotals(), now = decNowTotals(), diff = decChanges();
+  const rows = [];
+  const row = (ok, warn, txt) => rows.push({ ok, warn, txt });
+  if(ch.type === 'protein'){
+    const delta = now.protein - start.protein;
+    row(delta > 0, false, delta > 0 ? `Protein increased (+${delta} g)` : 'Protein not increased yet');
+    if(delta >= ch.minDelta) row(true, false, `+${ch.minDelta} g target achieved`);
+    else row(false, true, `Increase protein by ${Math.max(0, ch.minDelta - delta)} g more`);
+    if(diff.count > ch.maxChanges) row(false, false, `Change limit exceeded: ${diff.count}/${ch.maxChanges}`, true);
+    else row(true, false, `Changes remaining: ${ch.maxChanges - diff.count}`);
+  } else if(ch.type === 'calories'){
+    const cd = now.kcal - start.kcal, reduced = -cd, drift = Math.abs(now.protein - start.protein);
+    row(cd < 0, false, cd < 0 ? `Calories reduced (${cd} kcal)` : 'Calories not reduced yet');
+    if(reduced >= -ch.calDelta) row(true, false, `−${-ch.calDelta} kcal target achieved`);
+    else row(false, true, `Reduce ${Math.max(0, (-ch.calDelta) - reduced)} more kcal`);
+    if(drift <= ch.proteinTol) row(true, false, `Protein preserved (±${drift} g)`);
+    else row(false, false, `Protein drifted ${drift} g — keep within ${ch.proteinTol} g`);
+  } else {
+    const varDelta = now.variety - start.variety;
+    row(varDelta > 0, false, varDelta > 0 ? `Variety increasing (+${varDelta})` : 'Variety unchanged so far');
+    if(now.variety >= ch.minVariety) row(true, false, `${ch.minVariety} nutrient groups reached`);
+    else row(false, true, `Add ${ch.minVariety - now.variety} more nutrient group(s)`);
+    if(now.kcal <= ch.calLimit) row(true, false, `Within calorie limit (${now.kcal}/${ch.calLimit})`);
+    else row(false, false, `Over calorie limit by ${now.kcal - ch.calLimit} kcal`);
+  }
+  return `
+  <div class="dc-card dc-track">
+    <div class="dc-card-h">Challenge status</div>
+    <div class="dc-track-list">
+      ${rows.map(r => {
+        const icon = r.ok ? DC_ICONS.check : r.warn ? '△' : '✕';
+        const cls = r.ok ? 'ok' : r.warn ? 'warn' : 'bad';
+        return `<div class="dc-track-row ${cls}"><span class="dc-track-ic">${r.ok ? DC_ICONS.check : icon}</span>${r.txt}</div>`;
+      }).join('')}
+    </div>
+  </div>`;
+}
+
+function decActions(d, ch, solved){
+  const changed = decChanges().count > 0;
+  return `
+  <div class="dc-actions">
+    <button class="btn btn-secondary btn-sm" onclick="goTo(17)">← Back</button>
+    <div class="dc-actions-r">
+      <button class="btn btn-secondary btn-sm" onclick="decReset()">Reset Challenge</button>
+      <button class="btn btn-lg" ${changed && !solved ? '' : 'disabled'} onclick="decCheck()"
+        ${!changed ? 'title="Make at least one food change first"' : ''}>Check My Plate</button>
+    </div>
+  </div>`;
+}
+
+/* State A: success overlay — plate + dashboard stay visible (blurred) behind it. */
+function decSuccessOverlay(d, ch, sub){
+  const diff = sub.diff || decChanges();
+  const start = decStartTotals(), now = decNowTotals();
+  const changesList = [
+    ...diff.removed.map(id => `Removed ${shortFoodName(FOOD_BY_ID[id])}`),
+    ...diff.added.map(id => `Added ${shortFoodName(FOOD_BY_ID[id])}`),
+  ];
+  const headline = ch.type === 'protein' ? `Protein increased from ${start.protein} g to ${now.protein} g.`
+    : ch.type === 'calories' ? `Calories dropped from ${start.kcal} to ${now.kcal} kcal, protein held at ${now.protein} g.`
+    : `Your plate now covers ${now.variety} nutrient groups at ${now.kcal} kcal.`;
+  const tradeoff = decTradeoff(ch, start, now);
+  const rq = decReflection(ch);
+  const sel = d.reflection[d.idx];
+  const reflectCorrect = decReflectionCorrect();
+  const tries = d.reflectionTries[d.idx] || 0;
+  const isLast = d.idx >= DECISION_CHALLENGES.length - 1;
+  return `
+  <div class="dc-overlay">
+    <div class="dc-overlay-card card" tabindex="-1">
+      <div class="dc-success-h">${DC_ICONS.check} Challenge complete</div>
+      <p class="dc-success-lead">${headline}</p>
+      <div class="dc-success-cols">
+        <div class="dc-success-changes">
+          <span class="dc-mini-h">Your changes</span>
+          <ul>${changesList.map(c => `<li>${c}</li>`).join('') || '<li>No changes recorded</li>'}</ul>
+          ${tradeoff ? `<p class="dc-tradeoff"><b>Trade-off:</b> ${tradeoff}</p>` : ''}
+          ${d.reviewOpen ? decReviewDetail(d) : ''}
+        </div>
+        <div class="dc-reflect">
+          <span class="dc-mini-h">${DC_ICONS.bulb} Reflection</span>
+          <p class="dc-reflect-q">${rq.q}</p>
+          <div class="dc-reflect-opts">
+            ${rq.options.map((o, i) => {
+              const chosen = sel === i;
+              const cls = chosen ? (o.correct ? 'good' : 'bad') : '';
+              return `<button class="dc-reflect-opt ${cls}" ${reflectCorrect && !o.correct ? 'disabled' : ''} onclick="decAnswerReflection(${i})">${o.text}</button>`;
+            }).join('')}
+          </div>
+          ${reflectCorrect ? `<p class="dc-reflect-fb good">${rq.confirm}</p>`
+            : (sel != null && tries > 0) ? `<p class="dc-reflect-fb warn">Look again at the Before → After values. Which change caused the largest ${ch.target === 'variety' ? 'gain in variety' : ch.target === 'kcal' ? 'change' : 'protein increase'}?</p>` : ''}
+        </div>
+      </div>
+      <div class="dc-overlay-nav">
+        <button class="btn btn-secondary btn-sm" onclick="decToggleReview()">${d.reviewOpen ? 'Hide details' : 'Review My Changes'}</button>
+        <button class="btn btn-lg" ${reflectCorrect ? '' : 'disabled'} onclick="decNext()"
+          ${reflectCorrect ? '' : 'title="Answer the reflection correctly to continue"'}>${isLast ? 'Finish Challenges →' : 'Continue →'}</button>
+      </div>
+    </div>
+  </div>`;
+}
+function decReviewDetail(d){
+  if(!d.log.length) return '';
+  return `<div class="dc-review">
+    <span class="dc-mini-h">Change log</span>
+    ${[...d.log].reverse().map(c => `<div class="dc-review-row">${escapeHtml(c.sentence)}</div>`).join('')}
+  </div>`;
+}
+function decTradeoff(ch, start, now){
+  if(ch.type === 'protein'){
+    const bits = [];
+    if(now.kcal > start.kcal) bits.push(`calories rose ${now.kcal - start.kcal} kcal`);
+    if(now.fat > start.fat) bits.push(`fats rose ${now.fat - start.fat} g`);
+    return bits.length ? bits.join(' and ') + '.' : '';
+  }
+  if(ch.type === 'calories'){
+    const bits = [];
+    if(now.variety < start.variety) bits.push(`variety fell to ${now.variety} groups`);
+    if(now.fibre < start.fibre) bits.push(`fibre dropped ${start.fibre - now.fibre} g`);
+    return bits.length ? bits.join(' and ') + '.' : '';
+  }
+  if(now.kcal > start.kcal) return `calories rose ${now.kcal - start.kcal} kcal to add the variety.`;
+  return '';
+}
+
+/* Inline retry banner — States B (not quite), C (rule missed), D (no improvement). */
+function decResultBanner(ch, sub){
+  let title, body, nudge;
+  if(sub.state === 'incorrect'){
+    if(ch.type === 'protein'){ title = 'Not quite yet'; body = `Protein increased by only ${sub.delta} g. You need another ${sub.need} g to complete the challenge.`; nudge = 'Compare foods with a higher protein contribution.'; }
+    else if(ch.type === 'calories'){ title = 'Not quite yet'; body = `You cut ${sub.reduced} kcal so far${sub.pOk ? '' : ', but protein has drifted too far'}. Reduce about ${sub.need} more kcal.`; nudge = 'Look for an empty-calorie food to remove.'; }
+    else { title = 'Not quite yet'; body = `You need ${sub.need} more nutrient group(s)${sub.over > 0 ? `, and you are ${sub.over} kcal over the limit` : ''}.`; nudge = 'Add a low-calorie food that brings a new nutrient group.'; }
+  } else if(sub.state === 'limit'){
+    if(ch.type === 'protein'){ title = 'Target met, rule missed'; body = `You increased protein by ${sub.delta} g, but used ${sub.changes} changes.`; nudge = 'Could one high-protein replacement do the work of two additions?'; }
+    else if(ch.type === 'calories'){ title = 'Target met, rule missed'; body = `You reduced calories enough, but protein moved ${decSigned(sub.pDrift)} g — outside the ±${ch.proteinTol} g rule.`; nudge = 'Cut calories from a food that carries little protein.'; }
+    else { title = 'Target met, rule missed'; body = `You reached the variety goal, but the plate is ${sub.over} kcal over the ${ch.calLimit} kcal limit.`; nudge = 'Swap out a calorie-heavy food for a lighter one.'; }
+  } else {
+    title = 'The plate changed, but the target did not';
+    body = ch.type === 'protein' ? 'Your changes did not increase protein.'
+      : ch.type === 'calories' ? 'Your changes did not reduce calories.'
+      : 'Your changes did not add a new nutrient group.';
+    nudge = ch.type === 'protein' ? 'Check the protein values of the foods you added and removed.'
+      : ch.type === 'calories' ? 'Check the calorie values of the foods you added and removed.'
+      : 'Check which nutrient groups each food brings.';
+  }
+  return `
+  <div class="dc-result ${sub.state}" role="status" tabindex="-1">
+    <div class="dc-result-tx">
+      <b>${title}</b>
+      <p>${body}</p>
+      <p class="dc-result-nudge">Nudge: ${nudge}</p>
+    </div>
+    <div class="dc-result-btns">
+      <button class="btn btn-secondary btn-sm" onclick="decOpenHint()">Open Hint</button>
+      <button class="btn btn-sm" onclick="decTryAgain()">Try Again</button>
+    </div>
+  </div>`;
+}
+function decTryAgain(){ state.decision.submission = null; render(); }
+
+function wireDecision(){
+  const lib = document.getElementById('cmpLib');
+  const plate = document.getElementById('cmpPlate');
+  makeDraggable(lib, 'food');
+  wireDropZone(plate, id => decAdd(id));
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $all('.dc-num').forEach(el => {
+    const from = parseFloat(el.dataset.from), to = parseFloat(el.dataset.to);
+    if(reduce || from === to) return;
+    const suffix = el.textContent.replace(/^[-0-9.]+/, '');
+    animateNumber({ set textContent(v){ el.textContent = v + suffix; } }, from, to, 0);
+  });
+  const strip = document.getElementById('dcStrip');
+  if(strip && strip.classList.contains('dc-strip') && !strip.classList.contains('muted')){
+    setTimeout(() => strip.classList.add('collapsed'), 3000);
+  }
+}
+function renderDecisionComplete(){
+  const caps = [
+    'Raised a nutrient with a purposeful change',
+    'Cut calories while protecting protein',
+    'Balanced the plate across nutrient groups',
+  ];
+  return `
+  <div class="dc dc-complete">
+    <div class="dc-complete-card card">
+      <div class="dc-success-h">${DC_ICONS.check} All three challenges complete</div>
+      <h3>You changed the plate with purpose.</h3>
+      <div class="dc-caps">
+        ${caps.map(c => `<div class="dc-cap"><span>${DC_ICONS.check}</span>${c}</div>`).join('')}
+      </div>
+      <p class="dc-takeaway">There is often more than one way to improve a plate. The Before → After dashboard helps you explain exactly what each change did — and why.</p>
+    </div>
+    <div class="dc-actions">
+      <button class="btn btn-secondary btn-sm" onclick="goTo(17)">← Back</button>
       <button class="btn btn-lg" onclick="goTo(16)">Explore Energy Needs →</button>
     </div>
   </div>`;

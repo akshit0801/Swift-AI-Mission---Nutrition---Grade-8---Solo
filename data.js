@@ -132,37 +132,38 @@ const REPORT = {
 /* portions sized as full meal-servings so the sourcing-game targets (131g protein / 1000mg Ca+800IU D / 30g fibre) are reachable within the daily calorie budget */
 /* carbs & fat (g) added for the Create My Plate live dashboard — approximate educational values;
    existing fields are unchanged so the legacy sourcing game keeps working. */
+/* iron (mg) added for the Plate Impact Lab dashboard — approximate educational values. */
 const FOODS = [
-  { id:'eggs',      name:'Eggs (3 boiled)',        groups:['muscle'],        kcal:234, protein:19, carbs:2,  fat:16, calcium:84,  vitD:123, fibre:0, sodium:186, sugar:0 },
-  { id:'chicken',   name:'Grilled Chicken (200g)', groups:['muscle'],        kcal:280, protein:56, carbs:0,  fat:6,  calcium:20,  vitD:8,   fibre:0, sodium:110, sugar:0 },
-  { id:'paneer',    name:'Paneer (150g)',          groups:['muscle','bone'], kcal:400, protein:28, carbs:6,  fat:30, calcium:310, vitD:0,   fibre:0, sodium:27,  sugar:0 },
-  { id:'tofu',      name:'Tofu (200g)',            groups:['muscle','bone'], kcal:290, protein:36, carbs:6,  fat:16, calcium:700, vitD:0,   fibre:4, sodium:28,  sugar:0 },
-  { id:'gyogurt',   name:'Greek Yogurt (300g)',    groups:['muscle','bone'], kcal:210, protein:29, carbs:12, fat:5,  calcium:345, vitD:0,   fibre:0, sodium:98,  sugar:0 },
-  { id:'dal',       name:'Dal / Lentils (1.5 katori)', groups:['muscle'],    kcal:225, protein:15, carbs:33, fat:4,  calcium:30,  vitD:0,   fibre:12,sodium:9,   sugar:0 },
-  { id:'chickpeas', name:'Chickpeas (1.5 katori)', groups:['muscle'],        kcal:270, protein:16, carbs:45, fat:4,  calcium:75,  vitD:0,   fibre:14,sodium:11,  sugar:0 },
-  { id:'fish',      name:'Grilled Fish (150g)',    groups:['muscle','heart'],kcal:270, protein:39, carbs:0,  fat:12, calcium:30,  vitD:675, fibre:0, sodium:98,  sugar:0 },
-  { id:'milk',      name:'Milk (2 glasses)',       groups:['muscle','bone'], kcal:300, protein:16, carbs:24, fat:16, calcium:600, vitD:200, fibre:0, sodium:210, sugar:0 },
-  { id:'peanuts',   name:'Peanuts (60g)',          groups:['muscle'],        kcal:340, protein:15, carbs:10, fat:28, calcium:40,  vitD:0,   fibre:6, sodium:10,  sugar:0 },
-  { id:'cheese',    name:'Cheese (2 slices)',      groups:['bone'],          kcal:220, protein:14, carbs:2,  fat:18, calcium:400, vitD:0,   fibre:0, sodium:348, sugar:0 },
-  { id:'ragi',      name:'Ragi (1.5 bowl)',        groups:['bone'],          kcal:400, protein:9,  carbs:80, fat:4,  calcium:430, vitD:0,   fibre:14,sodium:6,   sugar:0 },
-  { id:'cereal',    name:'Fortified Cereal (1.5 bowl)', groups:['bone'],     kcal:285, protein:8,  carbs:60, fat:3,  calcium:375, vitD:600, fibre:6, sodium:225, sugar:12 },
-  { id:'almonds',   name:'Almonds (20 pcs)',       groups:['bone','heart'],  kcal:140, protein:6,  carbs:5,  fat:12, calcium:60,  vitD:0,   fibre:4, sodium:0,   sugar:0 },
-  { id:'sesame',    name:'Sesame Seeds (2 tbsp)',  groups:['bone'],          kcal:104, protein:3,  carbs:4,  fat:9,  calcium:176, vitD:0,   fibre:2, sodium:2,   sugar:0 },
-  { id:'spinach',   name:'Spinach (1.5 cup)',      groups:['bone','heart'],  kcal:62,  protein:8,  carbs:6,  fat:1,  calcium:368, vitD:0,   fibre:6, sodium:36,  sugar:0 },
-  { id:'oats',      name:'Oats (1 bowl)',          groups:['heart'],         kcal:150, protein:5,  carbs:27, fat:3,  calcium:20,  vitD:0,   fibre:5, sodium:2,   sugar:0 },
-  { id:'apple',     name:'Apple (1 large)',        groups:['heart'],         kcal:110, protein:1,  carbs:29, fat:0,  calcium:12,  vitD:0,   fibre:6, sodium:3,   sugar:0 },
-  { id:'banana',    name:'Banana (1 large)',       groups:['heart'],         kcal:120, protein:1,  carbs:31, fat:0,  calcium:8,   vitD:0,   fibre:4, sodium:2,   sugar:0 },
-  { id:'brice',     name:'Brown Rice (1 bowl)',    groups:['heart'],         kcal:215, protein:5,  carbs:45, fat:2,  calcium:20,  vitD:0,   fibre:4, sodium:10,  sugar:0 },
-  { id:'walnuts',   name:'Walnuts (8 halves)',     groups:['heart'],         kcal:110, protein:3,  carbs:2,  fat:11, calcium:12,  vitD:0,   fibre:2, sodium:1,   sugar:0 },
-  { id:'salad',     name:'Olive-Oil Salad (big bowl)', groups:['heart'],     kcal:160, protein:3,  carbs:8,  fat:13, calcium:35,  vitD:0,   fibre:8, sodium:100, sugar:3 },
-  { id:'wgroti',    name:'Whole-Grain Roti (2 pieces)', groups:['heart'],    kcal:220, protein:6,  carbs:40, fat:4,  calcium:20,  vitD:0,   fibre:6, sodium:300, sugar:0 },
-  { id:'rajma',     name:'Beans / Rajma (1.2 katori)', groups:['heart'],     kcal:210, protein:9,  carbs:38, fat:1,  calcium:60,  vitD:0,   fibre:12,sodium:9,   sugar:0 },
-  { id:'samosa',    name:'Samosa (2 pieces)',      groups:['watch'],         kcal:400, protein:6,  carbs:44, fat:22, calcium:20,  vitD:0,   fibre:2, sodium:420, sugar:1 },
-  { id:'jalebi',    name:'Jalebi (4 pieces)',      groups:['watch'],         kcal:300, protein:2,  carbs:55, fat:9,  calcium:10,  vitD:0,   fibre:0, sodium:20,  sugar:42 },
-  { id:'chips',     name:'Chips (1 large pack)',   groups:['watch'],         kcal:260, protein:3,  carbs:26, fat:17, calcium:15,  vitD:0,   fibre:1, sodium:280, sugar:0 },
-  { id:'wbread',    name:'White Bread (3 slices)', groups:['watch'],         kcal:240, protein:7,  carbs:44, fat:3,  calcium:60,  vitD:0,   fibre:1, sodium:460, sugar:4 },
-  { id:'sugtea',    name:'Sugary Tea (2 cups)',    groups:['watch'],         kcal:180, protein:2,  carbs:32, fat:4,  calcium:40,  vitD:0,   fibre:0, sodium:20,  sugar:20 },
-  { id:'soda',      name:'Soft Drink (500ml)',     groups:['watch'],         kcal:210, protein:0,  carbs:53, fat:0,  calcium:13,  vitD:0,   fibre:0, sodium:50,  sugar:55 },
+  { id:'eggs',      name:'Eggs (3 boiled)',        groups:['muscle'],        kcal:234, protein:19, carbs:2,  fat:16, calcium:84,  vitD:123, fibre:0, sodium:186, sugar:0,  iron:2.7 },
+  { id:'chicken',   name:'Grilled Chicken (200g)', groups:['muscle'],        kcal:280, protein:56, carbs:0,  fat:6,  calcium:20,  vitD:8,   fibre:0, sodium:110, sugar:0,  iron:2.0 },
+  { id:'paneer',    name:'Paneer (150g)',          groups:['muscle','bone'], kcal:400, protein:28, carbs:6,  fat:30, calcium:310, vitD:0,   fibre:0, sodium:27,  sugar:0,  iron:0.3 },
+  { id:'tofu',      name:'Tofu (200g)',            groups:['muscle','bone'], kcal:290, protein:36, carbs:6,  fat:16, calcium:700, vitD:0,   fibre:4, sodium:28,  sugar:0,  iron:5.4 },
+  { id:'gyogurt',   name:'Greek Yogurt (300g)',    groups:['muscle','bone'], kcal:210, protein:29, carbs:12, fat:5,  calcium:345, vitD:0,   fibre:0, sodium:98,  sugar:0,  iron:0.3 },
+  { id:'dal',       name:'Dal / Lentils (1.5 katori)', groups:['muscle'],    kcal:225, protein:15, carbs:33, fat:4,  calcium:30,  vitD:0,   fibre:12,sodium:9,   sugar:0,  iron:4.5 },
+  { id:'chickpeas', name:'Chickpeas (1.5 katori)', groups:['muscle'],        kcal:270, protein:16, carbs:45, fat:4,  calcium:75,  vitD:0,   fibre:14,sodium:11,  sugar:0,  iron:4.7 },
+  { id:'fish',      name:'Grilled Fish (150g)',    groups:['muscle','heart'],kcal:270, protein:39, carbs:0,  fat:12, calcium:30,  vitD:675, fibre:0, sodium:98,  sugar:0,  iron:1.0 },
+  { id:'milk',      name:'Milk (2 glasses)',       groups:['muscle','bone'], kcal:300, protein:16, carbs:24, fat:16, calcium:600, vitD:200, fibre:0, sodium:210, sugar:0,  iron:0.1 },
+  { id:'peanuts',   name:'Peanuts (60g)',          groups:['muscle'],        kcal:340, protein:15, carbs:10, fat:28, calcium:40,  vitD:0,   fibre:6, sodium:10,  sugar:0,  iron:2.7 },
+  { id:'cheese',    name:'Cheese (2 slices)',      groups:['bone'],          kcal:220, protein:14, carbs:2,  fat:18, calcium:400, vitD:0,   fibre:0, sodium:348, sugar:0,  iron:0.3 },
+  { id:'ragi',      name:'Ragi (1.5 bowl)',        groups:['bone'],          kcal:400, protein:9,  carbs:80, fat:4,  calcium:430, vitD:0,   fibre:14,sodium:6,   sugar:0,  iron:5.4 },
+  { id:'cereal',    name:'Fortified Cereal (1.5 bowl)', groups:['bone'],     kcal:285, protein:8,  carbs:60, fat:3,  calcium:375, vitD:600, fibre:6, sodium:225, sugar:12, iron:10.0 },
+  { id:'almonds',   name:'Almonds (20 pcs)',       groups:['bone','heart'],  kcal:140, protein:6,  carbs:5,  fat:12, calcium:60,  vitD:0,   fibre:4, sodium:0,   sugar:0,  iron:1.1 },
+  { id:'sesame',    name:'Sesame Seeds (2 tbsp)',  groups:['bone'],          kcal:104, protein:3,  carbs:4,  fat:9,  calcium:176, vitD:0,   fibre:2, sodium:2,   sugar:0,  iron:2.6 },
+  { id:'spinach',   name:'Spinach (1.5 cup)',      groups:['bone','heart'],  kcal:62,  protein:8,  carbs:6,  fat:1,  calcium:368, vitD:0,   fibre:6, sodium:36,  sugar:0,  iron:2.7 },
+  { id:'oats',      name:'Oats (1 bowl)',          groups:['heart'],         kcal:150, protein:5,  carbs:27, fat:3,  calcium:20,  vitD:0,   fibre:5, sodium:2,   sugar:0,  iron:2.1 },
+  { id:'apple',     name:'Apple (1 large)',        groups:['heart'],         kcal:110, protein:1,  carbs:29, fat:0,  calcium:12,  vitD:0,   fibre:6, sodium:3,   sugar:0,  iron:0.2 },
+  { id:'banana',    name:'Banana (1 large)',       groups:['heart'],         kcal:120, protein:1,  carbs:31, fat:0,  calcium:8,   vitD:0,   fibre:4, sodium:2,   sugar:0,  iron:0.4 },
+  { id:'brice',     name:'Brown Rice (1 bowl)',    groups:['heart'],         kcal:215, protein:5,  carbs:45, fat:2,  calcium:20,  vitD:0,   fibre:4, sodium:10,  sugar:0,  iron:0.8 },
+  { id:'walnuts',   name:'Walnuts (8 halves)',     groups:['heart'],         kcal:110, protein:3,  carbs:2,  fat:11, calcium:12,  vitD:0,   fibre:2, sodium:1,   sugar:0,  iron:0.7 },
+  { id:'salad',     name:'Olive-Oil Salad (big bowl)', groups:['heart'],     kcal:160, protein:3,  carbs:8,  fat:13, calcium:35,  vitD:0,   fibre:8, sodium:100, sugar:3,  iron:1.5 },
+  { id:'wgroti',    name:'Whole-Grain Roti (2 pieces)', groups:['heart'],    kcal:220, protein:6,  carbs:40, fat:4,  calcium:20,  vitD:0,   fibre:6, sodium:300, sugar:0,  iron:2.4 },
+  { id:'rajma',     name:'Beans / Rajma (1.2 katori)', groups:['heart'],     kcal:210, protein:9,  carbs:38, fat:1,  calcium:60,  vitD:0,   fibre:12,sodium:9,   sugar:0,  iron:3.9 },
+  { id:'samosa',    name:'Samosa (2 pieces)',      groups:['watch'],         kcal:400, protein:6,  carbs:44, fat:22, calcium:20,  vitD:0,   fibre:2, sodium:420, sugar:1,  iron:1.5 },
+  { id:'jalebi',    name:'Jalebi (4 pieces)',      groups:['watch'],         kcal:300, protein:2,  carbs:55, fat:9,  calcium:10,  vitD:0,   fibre:0, sodium:20,  sugar:42, iron:0.6 },
+  { id:'chips',     name:'Chips (1 large pack)',   groups:['watch'],         kcal:260, protein:3,  carbs:26, fat:17, calcium:15,  vitD:0,   fibre:1, sodium:280, sugar:0,  iron:0.5 },
+  { id:'wbread',    name:'White Bread (3 slices)', groups:['watch'],         kcal:240, protein:7,  carbs:44, fat:3,  calcium:60,  vitD:0,   fibre:1, sodium:460, sugar:4,  iron:2.1 },
+  { id:'sugtea',    name:'Sugary Tea (2 cups)',    groups:['watch'],         kcal:180, protein:2,  carbs:32, fat:4,  calcium:40,  vitD:0,   fibre:0, sodium:20,  sugar:20, iron:0.1 },
+  { id:'soda',      name:'Soft Drink (500ml)',     groups:['watch'],         kcal:210, protein:0,  carbs:53, fat:0,  calcium:13,  vitD:0,   fibre:0, sodium:50,  sugar:55, iron:0.1 },
 ];
 const FOOD_BY_ID = Object.fromEntries(FOODS.map(f => [f.id, f]));
 
@@ -534,52 +535,132 @@ const ENERGY_DEFAULT_PROFILE = { age:14, heightCm:160, weightKg:50, activity:'mo
 const ENERGY_BOUNDS = { age:[8,90], heightCm:[120,220], weightKg:[20,180] };
 const ENERGY_EXAMPLE_MEAL = { label:'Example meal', kcal:610 }; // fallback when no plate state exists yet
 
-/* ---------- Screen : Create My Plate — Free Experiment ---------- */
+/* ---------- Screen : Plate Impact Lab — Free Experiment ---------- */
 const FREE_PLATE_START = ['brice', 'dal', 'spinach']; // a simple starting plate to explore from
+
+/* ---------- Plate Impact Lab : Live Nutrition Impact Dashboard config ----------
+   Seven tracked nutrients. Ranges are approximate SINGLE-MEAL educational reference
+   bands for a Grade-8 context (roughly one-third of a day) — teaching signals, NOT
+   medical values. Status text: No value yet / Low / Balanced / High.
+     value 0           -> grey  "No value yet"
+     value < redLow    -> red   "Low"   (too little)
+     redLow..balLo     -> amber "Low"   (close to the low limit)
+     balLo..balHi      -> green "Balanced"
+     balHi..redHigh    -> amber "High"  (close to the high limit)
+     value > redHigh   -> red   "High"  (too much)
+   `max` sizes the progress bar. `dp` = decimal places shown (iron uses 1). */
+const LAB_NUTRIENTS = [
+  { key:'kcal',    label:'Calories',      unit:'kcal', dp:0, redLow:200, balLo:350, balHi:700, redHigh:850, max:900  },
+  { key:'protein', label:'Protein',       unit:'g',    dp:0, redLow:8,   balLo:15,  balHi:32,  redHigh:48,  max:55   },
+  { key:'carbs',   label:'Carbohydrates', unit:'g',    dp:0, redLow:20,  balLo:40,  balHi:80,  redHigh:110, max:120  },
+  { key:'fat',     label:'Fat',           unit:'g',    dp:0, redLow:5,   balLo:10,  balHi:28,  redHigh:40,  max:45   },
+  { key:'fibre',   label:'Fibre',         unit:'g',    dp:0, redLow:3,   balLo:6,   balHi:14,  redHigh:22,  max:24   },
+  { key:'calcium', label:'Calcium',       unit:'mg',   dp:0, redLow:120, balLo:250, balHi:550, redHigh:950, max:1000 },
+  { key:'iron',    label:'Iron',          unit:'mg',   dp:1, redLow:1.5, balLo:3,   balHi:7,   redHigh:13,  max:14   },
+];
+
+/* One short, dynamic insight per food (max two sentences, benefits + trade-offs,
+   never framed as simply "good" or "bad"). Shown after each addition. */
+const FOOD_INSIGHTS = {
+  eggs:     'Adds high-quality protein and some vitamin D for growth and repair. Also brings a little fat.',
+  chicken:  'A lean source of protein that supports muscle repair, with very few carbohydrates.',
+  paneer:   'Boosts protein and calcium, but also increases fat and calories.',
+  tofu:     'Adds protein, calcium and iron with moderate fat, supporting muscles and bones.',
+  gyogurt:  'Adds protein and calcium and may support digestion. Contains little fibre.',
+  dal:      'Adds protein and carbohydrates, supporting energy and repair, plus useful fibre and iron.',
+  chickpeas:'Add protein, carbohydrates and fibre for energy and repair, and raise calories a little.',
+  fish:     'Adds protein and vitamin D for muscles and bones, along with some healthy fat.',
+  milk:     'Adds protein and calcium for bones, with some fat and calories.',
+  peanuts:  'Add healthy fats, protein and minerals, but are calorie-dense.',
+  cheese:   'Boosts calcium and protein, but also adds fat and sodium.',
+  ragi:     'Adds carbohydrates, calcium and iron, supporting energy and bones.',
+  cereal:   'Fortified cereal adds carbohydrates, iron and calcium, but can also carry added sugar.',
+  almonds:  'Add healthy fats, calcium and fibre, but are calorie-dense.',
+  sesame:   'Adds calcium and healthy fats in a small, concentrated serving.',
+  spinach:  'Adds iron, fibre and micronutrients with few calories.',
+  oats:     'Add carbohydrates and fibre for steady energy and digestion.',
+  apple:    'Adds carbohydrates, natural sugar and fibre with few calories.',
+  banana:   'Adds carbohydrates, natural sugar, fibre and potassium.',
+  brice:    'Quickly increases carbohydrates and calories, with some fibre.',
+  walnuts:  'Add healthy fats and a little protein, but are calorie-dense.',
+  salad:    'Adds fibre and healthy fats from oil with relatively few calories.',
+  wgroti:   'Whole-grain roti mainly adds carbohydrates and fibre for energy.',
+  rajma:    'Adds protein, carbohydrates and fibre, supporting energy and repair.',
+  samosa:   'Raises fat and calories faster than most nutrients.',
+  jalebi:   'Adds a large amount of added sugar and calories with few other nutrients.',
+  chips:    'Raise fat, sodium and calories faster than most nutrients.',
+  wbread:   'Mainly adds refined carbohydrates and sodium with little fibre.',
+  sugtea:   'Adds added sugar and calories with few other nutrients.',
+  soda:     'Adds a large amount of added sugar and calories with no other nutrients.',
+};
 
 /* ---------- Screen : Create My Plate — Decision Challenge ---------- */
 /* Config-driven challenges over the SHARED plate builder. Evaluation logic lives in app.js
-   keyed by `type`; multiple valid food combinations satisfy each one. No fixed correct plate. */
+   keyed by `type`; multiple valid food combinations satisfy each one. No fixed correct plate.
+   Every challenge is scored against its CAPTURED starting plate (Before → After), never the
+   previous edit. Each carries three progressive hints and a reflection spec. */
 const DECISION_CHALLENGES = [
   {
-    id:'protein', type:'protein', maxChanges:2, minDelta:5,
-    title:'Increase Protein Contribution',
-    instruction:'Increase the plate’s protein contribution by changing no more than two food items.',
+    id:'protein', type:'protein', target:'protein', unit:'g',
+    label:'Protein',
+    title:'Boost the Protein',
+    goal:'Increase the plate’s protein by at least <b>10 g</b> using no more than <b>2 food changes</b>.',
+    successLabel:'+10 g protein',
+    minDelta:10, maxChanges:2,
     startPlate:['brice', 'salad', 'apple'],
-    hint:'Look for foods that make the protein indicator rise.',
-    success:'Protein increased. Notice that your change may also have affected calories, fats or micronutrients.',
-    retry:'The plate changed, but its protein contribution has not increased enough yet. Check the dashboard and try another choice.',
-    reflection:{ q:'What helped you increase protein?', options:[
-      'I added or replaced a food that contributed more protein.',
-      'I only focused on lowering calories.',
-      'I removed all foods from the plate.'], correct:0 },
+    hints:[
+      'Compare the protein contribution of the foods in the library with the foods currently on your plate.',
+      'A replacement may be more effective than simply adding another food.',
+      'Look closely at eggs, paneer, tofu, grilled chicken and dal.',
+    ],
+    reflect:{
+      style:'topChange', metric:'protein',
+      q:'Which of your changes contributed the most to the protein increase?',
+      confirm:'Correct. That change added the most protein while staying within the change limit.',
+    },
   },
   {
-    id:'variety', type:'variety', maxChanges:2,
-    title:'Improve Nutrient Variety',
-    instruction:'Improve the plate’s nutrient variety by replacing or adding up to two foods.',
-    startPlate:['brice', 'chips', 'soda'],
-    hint:'Look for a food that introduces a nutrient tag not already present on the plate.',
-    success:'The plate now offers a wider variety of nutrient contributions. Calories may have increased, decreased or stayed similar — the important change here was variety.',
-    retry:'The foods changed, but the plate has not gained much new nutrient variety yet. Try adding a food with different contributions.',
-    reflection:{ q:'What changed most in this challenge?', options:[
-      'The plate gained more types of nutrient contributions.',
-      'Every food became identical.',
-      'Only the plate colour changed.'], correct:0 },
+    id:'calories', type:'calories', target:'kcal', unit:' kcal',
+    label:'Energy',
+    title:'Trim the Calories',
+    goal:'Reduce calories by at least <b>100 kcal</b> while keeping protein within <b>5 g</b> of the starting value.',
+    successLabel:'−100 kcal',
+    calDelta:-100, proteinTol:5,
+    startPlate:['paneer', 'brice', 'soda'],
+    hints:[
+      'Look for a food that adds a lot of calories but little protein.',
+      'Removing one item can be more effective than swapping two.',
+      'Look closely at the soft drink, samosa, jalebi and chips.',
+    ],
+    reflect:{
+      style:'fixed',
+      q:'Which nutrient was hardest to preserve while reducing calories?',
+      options:[
+        { text:'Protein — it is easy to lose when you remove calorie-dense foods.', correct:true },
+        { text:'Carbohydrates — they never change on a plate.', correct:false },
+        { text:'Water content — it decides the calorie total.', correct:false },
+      ],
+      confirm:'Correct. Big, calorie-dense foods often carry the protein too, so it takes care to cut calories without losing it.',
+    },
   },
   {
-    id:'similar', type:'similarCal', tolerance:0.1,
-    title:'Similar Calories, Different Plate',
-    instruction:'Create a different plate with approximately similar calories but greater nutrient variety.',
-    startPlate:[],
-    refPlate:['samosa', 'soda'],
-    hint:'Reach the calorie range first, then add foods that bring new nutrient tags.',
-    success:'Both meals provide a similar amount of energy, but your plate offers a different and more varied nutritional profile.',
-    retry:'Adjust the plate so it sits in the target calorie range with greater variety.',
-    reflection:{ q:'What did the comparison show?', options:[
-      'Meals with similar calories can still provide different nutrients and variety.',
-      'Calories are the only thing that matters.',
-      'All meals are nutritionally identical.'], correct:0 },
+    id:'balance', type:'balance', target:'variety', unit:'',
+    label:'Balance',
+    title:'Balance the Plate',
+    goal:'Build a plate with at least <b>4 nutrient groups</b> without going over <b>750 kcal</b>.',
+    successLabel:'4 nutrient groups',
+    minVariety:4, calLimit:750,
+    startPlate:['brice', 'soda'],
+    hints:[
+      'Each food carries one or more nutrient groups — protein, carbs, fats, calcium, vitamin D or fibre.',
+      'Swapping out an empty-calorie food frees room under the calorie limit.',
+      'Low-calorie foods like spinach, almonds and tofu each add new groups.',
+    ],
+    reflect:{
+      style:'topChange', metric:'variety',
+      q:'Which change improved overall balance rather than only one nutrient?',
+      confirm:'Correct. That food introduced the most new nutrient groups to the plate.',
+    },
   },
 ];
 
