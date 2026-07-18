@@ -3413,7 +3413,7 @@ function renderDecisionComplete(){
     </div>
     <div class="dc-actions">
       <button class="btn btn-secondary btn-sm" onclick="goTo(17)">← Back</button>
-      <button class="btn btn-lg" onclick="goTo(16)">Explore Energy Needs →</button>
+      <button class="btn btn-lg" onclick="goTo(16)">Become an Energy Detective →</button>
     </div>
   </div>`;
 }
