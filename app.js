@@ -117,7 +117,7 @@ function getScreenHeader(){
     case 13: return { label:'Beyond Macro vs Micro', title:'Beyond Macro vs Micro' };
     case 2:  return { label:'Guess the Calorie', title:'Guess the Calorie' };
     case 14: return { label:'Same Calories?', title:'Same Calories, Different Nutrition' };
-    case 16: return { label:'Energy Needs Explorer', title:'Energy Needs Explorer' };
+    case 16: return { label:'Energy Detective', title:'Energy Detective: Same Person, Different Day' };
     case 17: return { label:'Plate Impact Lab', title:'Plate Impact Lab' };
     case 18: return { label:'Decision Challenge', title:'Plate Decision Challenge' };
     case 19: return { label:'Reflection', title:state.reflect.completed ? 'Mission Complete' : 'What Did You Discover?' };
@@ -2142,13 +2142,228 @@ function screen16(){
   return `<div class="ed">${body}</div>`;
 }
 
-/* placeholder stage bodies — replaced in later tasks */
-function edCompare(){  return `<div class="ed-stage"><h3>Stage 1 — Who Needs More?</h3>${edNav(null,'variable',true,'Next →')}</div>`; }
-function edVariable(){ return `<div class="ed-stage"><h3>Stage 2 — Change One Variable</h3>${edNav('compare','sleep',true,'Next →')}</div>`; }
-function edSleep(){    return `<div class="ed-stage"><h3>Stage 3 — Sleep Trap</h3>${edNav('variable','meal',true,'Next →')}</div>`; }
-function edMeal(){     return `<div class="ed-stage"><h3>Stage 4 — Same Meal</h3>${edNav('sleep','board',true,'Next →')}</div>`; }
-function edBoard(){    return `<div class="ed-stage"><h3>Final — Evidence Board</h3>${edNav('meal','result',true,'See Result →')}</div>`; }
-function edResult(){   return `<div class="ed-stage"><h3>Energy IQ</h3>${edNav('board','goTo(19)',true,'Complete the Mission →')}</div>`; }
+/* ---- Stage 1 : Who Needs More? (Compare) ---- */
+function edCompare(){
+  const c = state.energy.compare;
+  const ans = ED.compareAnswer;
+  const correct = c.locked && c.profile === ans.profile && c.evidence === ans.evidence;
+  const revealed = c.locked && !correct && c.tries >= 2;
+  return `<div class="ed-stage ed-card-enter">
+    <p class="ed-q">Who is likely to need more energy today?</p>
+    <div class="ed-compare">
+      ${ED.compareProfiles.map(p => `
+        <button class="ed-profile ${c.profile===p.id?'sel':''} ${ (correct||revealed) && p.id===ans.profile ? 'win':''}"
+          ${c.locked?'disabled':''} onclick="edSelectProfile('${p.id}')">
+          <span class="ed-profile-name">${p.name}</span>
+          <span class="ed-profile-meta">${p.age} yrs · ${p.heightCm} cm · ${p.weightKg} kg</span>
+          <span class="ed-profile-day">${p.day}</span>
+          <span class="ed-meter"><i class="ed-meter-fill" data-level="${p.id===ans.profile?'high':'base'}"></i></span>
+        </button>`).join('')}
+    </div>
+    <div class="ed-meter-scale"><span>Lower need</span><span>Estimated zone</span><span>Higher need</span></div>
+    <p class="ed-sub">Pick the strongest piece of evidence:</p>
+    <div class="ed-chips">
+      ${ED.evidenceChips.map(e => `<button class="ed-chip ${c.evidence===e.key?'sel':''} ${ (correct||revealed) && e.key===ans.evidence ? 'win':''}"
+        ${c.locked?'disabled':''} onclick="edSelectEvidence('${e.key}')">${e.label}</button>`).join('')}
+    </div>
+    ${!c.locked ? `${c.tries===1 ? energyFeedback('warn','Both profiles are the same age and body size. What changed in their day? Try once more.') : ''}
+      <div class="btn-block-nav"><button class="btn btn-secondary" onclick="goTo(18)">← Back</button>
+      <button class="btn btn-lg" ${(c.profile&&c.evidence)?'':'disabled'} onclick="edLockCompare()">Lock it in</button></div>`
+    : `${correct ? energyFeedback('good','Kabir is likely to need more energy today because his activity level is higher.')
+        : energyFeedback('warn','The answer: Kabir needs more today because his activity level is higher.')}
+      ${edNav(null,'variable', true, 'Next →')}` }
+  </div>`;
+}
+
+/* ---- Stage 2 : Change One Variable ---- */
+function edVariable(){
+  const v = state.energy.variable;
+  const card = ED.variableCards[v.cardIdx % ED.variableCards.length];
+  const correct = v.locked && v.prediction === card.dir && (v.reason && card.reasons.find(r=>r.id===v.reason)?.ok);
+  const revealed = v.locked && !correct && v.tries >= 2;
+  const finished = (v.done + (v.locked ? 1 : 0)) >= ED.variableRounds;
+  const dirLabel = { increase:'Increase', similar:'Stay approximately similar', decrease:'Decrease' };
+  const b = ED.variableBaseline;
+  return `<div class="ed-stage ed-card-enter">
+    <p class="ed-q">How will this change affect the person's estimated energy need today?</p>
+    <div class="ed-var-grid">
+      <div class="ed-baseline card">
+        <span class="ed-baseline-h">Baseline day</span>
+        <span>${b.sleep}</span><span>${b.commute}</span><span>${b.classes}</span><span>${b.workout}</span>
+      </div>
+      <div class="ed-change ${v.locked?'locked':''}">
+        <span class="ed-change-h">Day change</span>
+        <span class="ed-change-label">${card.label}</span>
+        <span class="ed-mini-meter"><i class="ed-mini-fill" data-dir="${card.dir}"></i></span>
+      </div>
+    </div>
+    <div class="ed-preds">
+      ${['decrease','similar','increase'].map(d => `<button class="ed-pred ${v.prediction===d?'sel':''} ${(correct||revealed)&&d===card.dir?'win':''}"
+        ${v.locked?'disabled':''} onclick="edPickPrediction('${d}')">${dirLabel[d]}</button>`).join('')}
+    </div>
+    <div class="ed-reasons">
+      ${card.reasons.map(r => `<button class="ed-reason ${v.reason===r.id?'sel':''} ${(correct||revealed)&&r.ok?'win':''}"
+        ${v.locked?'disabled':''} onclick="edPickReason('${r.id}')">${r.text}</button>`).join('')}
+    </div>
+    ${!v.locked ? `${v.tries===1 ? energyFeedback('warn','Look at what changed. Did the person move more, less, or about the same? Try once more.') : ''}
+      <div class="btn-block-nav"><button class="btn btn-secondary" onclick="energyGoStage('compare')">← Back</button>
+      <button class="btn btn-lg" ${(v.prediction&&v.reason)?'':'disabled'} onclick="edLockVariable()">Lock it in</button></div>`
+    : `${correct ? energyFeedback('good', card.dir==='decrease' ? 'Correct. Less physical activity generally decreases energy use.' : 'Correct. More physical activity generally increases energy use.')
+        : energyFeedback('warn', `The answer is "${dirLabel[card.dir]}". Look at what changed — did the person move more, less, or about the same?`)}
+      ${ (correct||revealed)
+        ? (finished ? edNav('compare','sleep',true,'Next →')
+            : `<div class="btn-block-nav"><button class="btn btn-secondary" onclick="energyGoStage('compare')">← Back</button>
+               <button class="btn btn-lg" onclick="edNextCard()">Next card →</button></div>`)
+        : edNav('compare','sleep',false,'Next →') }` }
+  </div>`;
+}
+
+/* ---- Stage 3 : Sleep Trap ---- */
+function edSleep(){
+  const s = state.energy.sleep;
+  const q1ok = s.q1 === 'no';
+  const q2ok = ED.sleepQ2Options.every(o => o.ok === s.q2.includes(o.key));
+  const q2partial = !q2ok && ED.sleepQ2Options.some(o => o.ok && s.q2.includes(o.key)) && !s.q2.some(k => !ED.sleepQ2Options.find(o=>o.key===k).ok);
+  return `<div class="ed-stage ed-card-enter">
+    <div class="ed-sleep-days">
+      ${ED.sleepDays.map(d => `<div class="ed-day card"><span class="ed-day-h">${d.label}</span>
+        <span>${d.sleep}</span><span>${d.rest}</span><span>${d.act}</span></div>`).join('')}
+    </div>
+    <p class="ed-q">Does sleeping less automatically mean the person should add a fixed 500 kcal?</p>
+    <div class="ed-preds">
+      <button class="ed-pred ${s.q1==='yes'?'sel':''}" ${s.locked?'disabled':''} onclick="edAnswerSleepQ1('yes')">Yes</button>
+      <button class="ed-pred ${s.q1==='no'?'sel':''} ${s.locked?'win':''}" ${s.locked?'disabled':''} onclick="edAnswerSleepQ1('no')">No</button>
+    </div>
+    <p class="ed-sub">What can poor sleep influence? Select all that apply.</p>
+    <div class="ed-chips">
+      ${ED.sleepQ2Options.map(o => `<button class="ed-chip ${s.q2.includes(o.key)?'sel':''} ${s.locked&&o.ok?'win':''} ${s.locked&&!o.ok&&s.q2.includes(o.key)?'wrong':''}"
+        ${s.locked?'disabled':''} onclick="edToggleSleepQ2('${o.key}')">${o.label}</button>`).join('')}
+    </div>
+    ${!s.locked ? `<div class="btn-block-nav"><button class="btn btn-secondary" onclick="energyGoStage('variable')">← Back</button>
+      <button class="btn btn-lg" ${(s.q1&&s.q2.length)?'':'disabled'} onclick="edLockSleep()">Lock it in</button></div>`
+    : `<div class="ed-signals">
+        ${ED.sleepSignals.map(sig => `<div class="ed-signal ${sig.dir}"><span class="ed-signal-label">${sig.label}</span>
+          <span class="ed-signal-bar"><i class="ed-signal-fill" data-dir="${sig.dir}"></i></span>
+          <span class="ed-signal-note">${sig.note}</span></div>`).join('')}
+      </div>
+      ${energyFeedback(q1ok&&q2ok?'good':q2partial?'partial':'warn',
+        q1ok&&q2ok ? 'Sleep affects how the body manages energy — hunger, choices, recovery, and activity — but it is not a fixed calorie bonus.'
+        : q2partial ? 'Close. Poor sleep influences hunger, food choices, recovery and motivation to move — but not height or a fixed calorie increase.'
+        : 'Poor sleep affects appetite and recovery, but it does not create one guaranteed calorie increase. It influences hunger, food choices, recovery and motivation to move.')}
+      ${edNav('variable','meal',true,'Next →')}` }
+  </div>`;
+}
+
+/* ---- Stage 4 : Same Meal, Different Impact ---- */
+function edMealKcal(){
+  const m = (typeof currentMealKcal === 'function') ? currentMealKcal() : null;
+  return (m && m.kcal) ? m.kcal : ED.exampleMealKcal;
+}
+function edMeal(){
+  const md = state.energy.meal;
+  const kcal = edMealKcal();
+  const dropped = md.dropped;
+  return `<div class="ed-stage ed-card-enter">
+    <p class="ed-q">Drag the meal to the person for whom it is the largest share of the day's energy.</p>
+    ${!dropped ? `<div class="ed-meal-chip" draggable="true" data-meal="1">Meal · ~${kcal} kcal <small>approximate · educational estimate</small></div>` : ''}
+    <div class="ed-meal-profiles">
+      ${ED.mealProfiles.map(p => {
+        const pct = Math.round((kcal / p.needKcal) * 100);
+        const win = dropped && p.id === ED.mealAnswer;
+        return `<div class="ed-meal-profile ${md.dropped===p.id?'chosen':''} ${win?'win':''}" data-drop="${p.id}">
+          <div class="ed-ring" data-pct="${pct}" style="--pct:${dropped?pct:0}">
+            <span class="ed-ring-num">${dropped?pct+'%':'?'}</span>
+          </div>
+          <span class="ed-meal-name">${p.label}</span>
+          <span class="ed-meal-day">${p.day}</span>
+          <span class="ed-meal-need">~${p.needKcal} kcal/day</span>
+        </div>`;
+      }).join('')}
+    </div>
+    ${dropped ? `${energyFeedback('good','The meal stayed the same. The person\'s estimated daily energy need changed, so the same meal is a different share for each.')}
+      ${edNav('sleep','board',true,'Next →')}`
+    : `<div class="ed-note-line">Approximate · educational estimate · not a medical recommendation.</div>
+       ${edNav('sleep','board',false,'Next →')}`}
+  </div>`;
+}
+
+/* ---- Stage 5 : Build the Evidence Board (Meera) ---- */
+function edBoard(){
+  const bd = state.energy.board;
+  const p = ED.boardProfile;
+  const placed = ED.boardCards.filter(c => bd.zones[c.id]).length;
+  const allPlaced = placed === ED.boardCards.length;
+  const canLock = allPlaced && bd.prediction && bd.evidence.length === 2;
+  const dirLabel = { lower:'Lower', medium:'Medium', higher:'Higher' };
+  return `<div class="ed-stage ed-card-enter">
+    <div class="ed-meera card">
+      <span class="ed-baseline-h">${p.name}'s day</span>
+      <span>${p.age} yrs · ${p.heightCm} cm · ${p.weightKg} kg</span>
+      <ul>${p.facts.map(f=>`<li>${f}</li>`).join('')}</ul>
+    </div>
+    <p class="ed-sub">Sort the evidence — drag each card into a zone.</p>
+    <div class="ed-unsorted">
+      ${ED.boardCards.filter(c=>!bd.zones[c.id]).map(c=>`<div class="ed-evcard" draggable="${bd.locked?'false':'true'}" data-card="${c.id}">${c.label}</div>`).join('') || '<span class="ed-muted">All cards sorted</span>'}
+    </div>
+    <div class="ed-zones">
+      ${ED.boardZones.map(z=>`<div class="ed-zone" data-zone="${z.key}">
+        <span class="ed-zone-title">${z.title}</span>
+        <div class="ed-zone-drop">
+          ${ED.boardCards.filter(c=>bd.zones[c.id]===z.key).map(c=>{
+            const st = bd.locked ? (c.zone===z.key?'ok':'bad') : '';
+            return `<div class="ed-evcard placed ${st}" ${bd.locked?'':`draggable="true"`} data-card="${c.id}">${c.label}</div>`;
+          }).join('')}
+        </div>
+      </div>`).join('')}
+    </div>
+    <p class="ed-sub">Is Meera's energy need today likely to be lower, medium, or higher?</p>
+    <div class="ed-preds">
+      ${['lower','medium','higher'].map(d=>`<button class="ed-pred ${bd.prediction===d?'sel':''} ${bd.locked&&d===ED.boardPrediction?'win':''}"
+        ${bd.locked?'disabled':''} onclick="edBoardPredict('${d}')">${dirLabel[d]}</button>`).join('')}
+    </div>
+    <p class="ed-sub">Select the two strongest pieces of evidence.</p>
+    <div class="ed-chips">
+      ${ED.boardEvidenceOptions.map(o=>`<button class="ed-chip ${bd.evidence.includes(o.key)?'sel':''} ${bd.locked&&o.ok?'win':''} ${bd.locked&&!o.ok&&bd.evidence.includes(o.key)?'wrong':''}"
+        ${bd.locked?'disabled':''} onclick="edToggleBoardEvidence('${o.key}')">${o.label}</button>`).join('')}
+    </div>
+    ${!bd.locked ? `<div class="btn-block-nav"><button class="btn btn-secondary" onclick="energyGoStage('meal')">← Back</button>
+      <button class="btn btn-lg" ${canLock?'':'disabled'} onclick="edLockBoard()">Lock the board</button></div>`
+    : `${energyFeedback('good','Strong reasoning. You used the person\'s body, activity, and daily routine instead of relying on one number.')}
+       ${edNav('meal','result',true,'See Result →')}`}
+  </div>`;
+}
+
+/* ---- Stage 6 : Energy IQ Result ---- */
+function edEnergyIQ(){
+  const sc = state.energy.score, w = ED.scoreWeights;
+  const total = Math.round(sc.compare + sc.explain + sc.apply);
+  const strong = [];
+  if(sc.compare >= w.compare*0.7) strong.push('who needs more energy');
+  if(sc.apply   >= w.apply*0.7)   strong.push('applying it to a new profile');
+  const revisit = [];
+  if(sc.explain < w.explain*0.7)  revisit.push('how sleep influences appetite and recovery');
+  const msg = `You scored strongly on ${strong.length?strong.join(' and '):'engaging with the investigation'}.`
+    + (revisit.length ? ` Revisit ${revisit.join(' and ')}.` : ' Excellent reasoning across the board.');
+  return { score: Math.max(0, Math.min(100, total)), message: msg };
+}
+function edResult(){
+  const { score, message } = edEnergyIQ();
+  return `<div class="ed-stage ed-card-enter">
+    <div class="ed-result card">
+      <span class="ed-result-h">Energy IQ</span>
+      <div class="ed-score-ring" style="--pct:${score}"><span class="ed-score-num" data-to="${score}">0</span><small>/100</small></div>
+      <p class="ed-result-msg">${message}</p>
+    </div>
+    <div class="ed-takeaway card">
+      <h3>Energy needs are personal and dynamic.</h3>
+      <p>Your body, growth, activity, and daily routine affect how much energy you use. Sleep also influences hunger, food choices, recovery, and movement.</p>
+      <p><b>The same meal can affect different people differently because their daily energy needs are not the same.</b></p>
+      <p class="ed-note-line">Approximate · educational estimates · not medical or dietary advice.</p>
+    </div>
+    <div class="btn-block-nav"><button class="btn btn-secondary" onclick="energyGoStage('board')">← Back</button>
+      <button class="btn btn-lg" onclick="goTo(19)">Complete the Mission →</button></div>
+  </div>`;
+}
 
 /* per-stage wire dispatch (fleshed out in later tasks) */
 function wireScreen16(){
@@ -2159,6 +2374,162 @@ function wireScreen16(){
   if(s === 'meal'     && typeof wireEdMeal === 'function')     wireEdMeal();
   if(s === 'board'    && typeof wireEdBoard === 'function')    wireEdBoard();
   if(s === 'result'   && typeof wireEdResult === 'function')   wireEdResult();
+}
+
+/* ---- Stage 1 handlers + wiring ---- */
+function edSelectProfile(id){ if(state.energy.compare.locked) return; state.energy.compare.profile = id; render(); }
+function edSelectEvidence(key){ if(state.energy.compare.locked) return; state.energy.compare.evidence = key; render(); }
+function edLockCompare(){
+  const c = state.energy.compare, ans = ED.compareAnswer;
+  const correct = c.profile === ans.profile && c.evidence === ans.evidence;
+  c.tries += 1;
+  if(correct){
+    c.locked = true;
+    energyAddScore('compare', c.tries === 1 ? ED.scoreWeights.compare : Math.round(ED.scoreWeights.compare/2));
+    energyAddScore('explain', c.tries === 1 ? 10 : 5);
+  } else if(c.tries >= 2){
+    c.locked = true;
+  }
+  render();
+}
+function wireEdCompare(){
+  const c = state.energy.compare;
+  if(!c.locked) return;
+  document.querySelectorAll('.ed-meter-fill').forEach(el => {
+    const target = el.dataset.level === 'high' ? 92 : 55;
+    requestAnimationFrame(() => { el.style.height = target + '%'; });
+  });
+  const win = document.querySelector('.ed-profile.win');
+  if(win) win.classList.add('ed-pulse');
+}
+
+/* ---- Stage 2 handlers + wiring ---- */
+function edPickPrediction(d){ if(state.energy.variable.locked) return; state.energy.variable.prediction = d; render(); }
+function edPickReason(id){ if(state.energy.variable.locked) return; state.energy.variable.reason = id; render(); }
+function edLockVariable(){
+  const v = state.energy.variable, card = ED.variableCards[v.cardIdx % ED.variableCards.length];
+  const correct = v.prediction === card.dir && card.reasons.find(r=>r.id===v.reason)?.ok;
+  v.tries += 1;
+  if(correct){ v.locked = true; energyAddScore('explain', v.tries===1 ? 12 : 6); }
+  else if(v.tries >= 2){ v.locked = true; }
+  render();
+}
+function edNextCard(){
+  const v = state.energy.variable;
+  v.done += 1; v.cardIdx += 1; v.prediction = null; v.reason = null; v.locked = false; v.tries = 0;
+  render();
+}
+function wireEdVariable(){
+  const v = state.energy.variable;
+  if(!v.locked) return;
+  const fill = document.querySelector('.ed-mini-fill');
+  if(!fill) return;
+  const dir = fill.dataset.dir;
+  const target = dir === 'increase' ? 90 : dir === 'decrease' ? 25 : 55;
+  requestAnimationFrame(() => { fill.style.height = target + '%'; });
+  const change = document.querySelector('.ed-change.locked');
+  if(change) change.classList.add('ed-pulse');
+}
+
+/* ---- Stage 3 handlers + wiring ---- */
+function edAnswerSleepQ1(v){ if(state.energy.sleep.locked) return; state.energy.sleep.q1 = v; render(); }
+function edToggleSleepQ2(key){
+  if(state.energy.sleep.locked) return;
+  const arr = state.energy.sleep.q2, i = arr.indexOf(key);
+  if(i>=0) arr.splice(i,1); else arr.push(key);
+  render();
+}
+function edLockSleep(){
+  const s = state.energy.sleep;
+  s.locked = true;
+  const q1ok = s.q1 === 'no';
+  const correctSet = ED.sleepQ2Options.filter(o=>o.ok).map(o=>o.key);
+  const chosenOk = s.q2.filter(k => correctSet.includes(k)).length;
+  const chosenBad = s.q2.filter(k => !correctSet.includes(k)).length;
+  if(q1ok) energyAddScore('explain', 6);
+  const q2pts = Math.max(0, Math.round((chosenOk/correctSet.length)*12) - chosenBad*3);
+  energyAddScore('explain', q2pts);
+  render();
+}
+function wireEdSleep(){
+  if(!state.energy.sleep.locked) return;
+  document.querySelectorAll('.ed-signal-fill').forEach(el => {
+    const up = el.dataset.dir === 'up' || el.dataset.dir === 'on';
+    requestAnimationFrame(() => { el.style.width = (up ? 85 : 30) + '%'; });
+  });
+}
+
+/* ---- Stage 4 handlers + wiring ---- */
+function edDropMeal(id){
+  const md = state.energy.meal;
+  if(md.dropped) return;
+  md.dropped = id;
+  if(id === ED.mealAnswer) energyAddScore('apply', 15);
+  else energyAddScore('apply', 7);
+  render();
+}
+function wireEdMeal(){
+  const md = state.energy.meal;
+  if(!md.dropped){
+    const chip = document.querySelector('.ed-meal-chip');
+    document.querySelectorAll('.ed-meal-profile').forEach(zone => {
+      if(typeof wireDropZone === 'function'){
+        wireDropZone(zone, () => edDropMeal(zone.dataset.drop));
+      } else {
+        zone.addEventListener('dragover', e => e.preventDefault());
+        zone.addEventListener('drop', e => { e.preventDefault(); edDropMeal(zone.dataset.drop); });
+      }
+    });
+    if(chip) chip.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain','meal'));
+    return;
+  }
+  document.querySelectorAll('.ed-ring').forEach(r => {
+    const pct = +r.dataset.pct;
+    requestAnimationFrame(() => { r.style.setProperty('--pct', pct); });
+  });
+  const win = document.querySelector('.ed-meal-profile.win');
+  if(win) win.classList.add('ed-pulse');
+}
+
+/* ---- Stage 5 handlers + wiring ---- */
+function edDropCard(cardId, zone){ if(state.energy.board.locked) return; state.energy.board.zones[cardId] = zone; render(); }
+function edBoardPredict(d){ if(state.energy.board.locked) return; state.energy.board.prediction = d; render(); }
+function edToggleBoardEvidence(key){
+  if(state.energy.board.locked) return;
+  const arr = state.energy.board.evidence, i = arr.indexOf(key);
+  if(i>=0) arr.splice(i,1); else if(arr.length < 2) arr.push(key);
+  render();
+}
+function edLockBoard(){
+  const bd = state.energy.board;
+  bd.locked = true;
+  const correctSort = ED.boardCards.filter(c => bd.zones[c.id] === c.zone).length;
+  energyAddScore('apply', Math.round((correctSort/ED.boardCards.length) * 15));
+  if(bd.prediction === ED.boardPrediction) energyAddScore('explain', 8);
+  const evOk = bd.evidence.filter(k => ED.boardEvidenceOptions.find(o=>o.key===k)?.ok).length;
+  energyAddScore('explain', evOk === 2 ? 14 : evOk === 1 ? 7 : 0);
+  render();
+}
+function wireEdBoard(){
+  if(state.energy.board.locked) return;
+  let dragId = null;
+  document.querySelectorAll('.ed-evcard[draggable="true"]').forEach(card => {
+    card.addEventListener('dragstart', () => { dragId = card.dataset.card; });
+  });
+  document.querySelectorAll('.ed-zone').forEach(zone => {
+    zone.addEventListener('dragover', e => e.preventDefault());
+    zone.addEventListener('drop', e => { e.preventDefault(); if(dragId) edDropCard(dragId, zone.dataset.zone); });
+  });
+}
+
+/* ---- Stage 6 wiring (score count-up) ---- */
+function wireEdResult(){
+  const el = document.querySelector('.ed-score-num');
+  if(!el) return;
+  const to = +el.dataset.to; let start = null;
+  function step(ts){ if(!start) start = ts; const t = Math.min((ts-start)/800,1);
+    el.textContent = Math.round(t*to); if(t<1) requestAnimationFrame(step); }
+  requestAnimationFrame(step);
 }
 
 /* ============================================================
